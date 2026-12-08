@@ -18,6 +18,7 @@ import (
 	"net/url"
 	"strconv"
 	"sync"
+	"time"
 
 	"github.com/disintegration/imaging"
 	"golang.org/x/sync/singleflight"
@@ -241,18 +242,44 @@ func (p *Proxy) fetchAndResize(raw string, width int) ([]byte, string, error) {
 	return body, ctype, nil
 }
 
+// jpegQuality tiers the encode quality by target width (perf
+// plan P4.3): small thumbs hide artifacts, big pages keep detail.
+func jpegQuality(width int) int {
+	switch {
+	case width <= 600:
+		return 75
+	case width <= 1200:
+		return 82
+	default:
+		return 85
+	}
+}
+
+// resizeFilter picks the resampling filter by downscale ratio
+// (perf plan P4.2): Lanczos for gentle downscales (<=2x, quality
+// matters), CatmullRom for aggressive ones (>2x, much cheaper
+// for visually equivalent thumbs).
+func resizeFilter(origW, width int) imaging.ResampleFilter {
+	if origW > 2*width {
+		return imaging.CatmullRom
+	}
+	return imaging.Lanczos
+}
+
 func tryResize(body []byte, width int) ([]byte, bool) {
-	img, err := imaging.Decode(bytes.NewReader(body))
-	if err != nil {
+	start := time.Now()
+	img, ok := decodeCached(body)
+	if !ok {
 		return nil, false
 	}
 	if img.Bounds().Dx() <= width {
 		return nil, false // no upscaling; serve original
 	}
-	resized := imaging.Resize(img, width, 0, imaging.Lanczos)
+	resized := imaging.Resize(img, width, 0, resizeFilter(img.Bounds().Dx(), width))
 	var buf bytes.Buffer
-	if err := jpeg.Encode(&buf, resized, &jpeg.Options{Quality: 82}); err != nil {
+	if err := jpeg.Encode(&buf, resized, &jpeg.Options{Quality: jpegQuality(width)}); err != nil {
 		return nil, false
 	}
+	observeResize(width, time.Since(start))
 	return buf.Bytes(), true
 }

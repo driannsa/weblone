@@ -6,8 +6,9 @@ package httpapi
 import (
 	"context"
 	_ "embed"
-	"encoding/json"
 	"errors"
+	json "github.com/goccy/go-json"
+	"io"
 	"log/slog"
 	"net/http"
 	"os"
@@ -515,6 +516,28 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /metrics", s.handleMetrics)
 
+	// Web-vitals beacon (perf plan P6.2): the frontend posts
+	// {name, value} for LCP/CLS/INP/FCP/TTFB; reports are logged
+	// and counted (weeb_web_vitals_total). Sentry is not
+	// integrated (see §4.3 notes), so this beacon is the vitals
+	// pipeline for now. Accepts sendBeacon's text/plain JSON too.
+	mux.HandleFunc("POST /api/vitals", func(w http.ResponseWriter, r *http.Request) {
+		var v struct {
+			Name  string  `json:"name"`
+			Value float64 `json:"value"`
+			Route string  `json:"route"`
+		}
+		body, _ := io.ReadAll(io.LimitReader(r.Body, 4096))
+		if err := json.Unmarshal(body, &v); err != nil || v.Name == "" {
+			writeErrR(w, r, 400, "invalid vitals report")
+			return
+		}
+		s.metrics.vital(v.Name)
+		slog.Debug("web_vital", "name", v.Name, "value", v.Value, "route", v.Route,
+			"request_id", RequestID(r))
+		w.WriteHeader(http.StatusNoContent)
+	})
+
 	mux.HandleFunc("GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
 		w.Write(openapiSpec)
@@ -564,5 +587,5 @@ func (s *Server) Handler() http.Handler {
 	// Middleware chain (§1.1, §1.2, §1.3, §3.2): request IDs and
 	// access logging outermost, then security headers, the CORS
 	// allowlist, and per-IP rate limiting.
-	return s.requestContext(s.securityHeaders(s.cors(s.rateLimit(mux))))
+	return s.requestContext(s.securityHeaders(s.cors(s.rateLimit(s.etagMiddleware(s.gzipMiddleware(mux))))))
 }

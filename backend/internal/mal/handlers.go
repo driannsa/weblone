@@ -1,8 +1,8 @@
 package mal
 
 import (
-	"encoding/json"
 	"fmt"
+	json "github.com/goccy/go-json"
 	"log"
 	"net/http"
 	"net/url"

@@ -7,7 +7,7 @@ package httpapi
 // silently ignored.
 
 import (
-	"encoding/json"
+	json "github.com/goccy/go-json"
 	"net/http"
 	"strings"
 )

@@ -154,6 +154,8 @@ func retryAfter(resp *http.Response, fallback time.Duration) time.Duration {
 
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	host := req.URL.Host
+	start := time.Now()
+	defer func() { observeUpstream(host, time.Since(start)) }()
 	if !t.admit(host) {
 		return nil, fmt.Errorf("resilience: circuit open for %s", host)
 	}

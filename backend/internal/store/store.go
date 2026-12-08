@@ -432,6 +432,7 @@ const seriesCols = `id, COALESCE(display_title,''), COALESCE(author,''), COALESC
 	COALESCE(cover_url,''), anilist_id, mal_id`
 
 func (s *Store) GetSeries(id string) (*SeriesRow, error) {
+	defer func(start time.Time) { observeDB("get_series", time.Since(start)) }(time.Now())
 	return scanSeries(s.db.QueryRow(`SELECT `+seriesCols+` FROM series WHERE id=?`, id))
 }
 
@@ -581,6 +582,7 @@ func (s *Store) AliasNormsOf(seriesID string) map[string]bool {
 // searchSeries finds canonical series whose aliases contain the query
 // (normalized substring match), best (shortest-alias) first.
 func (s *Store) SearchSeries(q string) ([]*SeriesRow, error) {
+	defer func(start time.Time) { observeDB("search_series", time.Since(start)) }(time.Now())
 	norm := textutil.NormalizeTitle(q)
 	if norm == "" {
 		return nil, nil
@@ -750,6 +752,7 @@ func (s *Store) ReplaceSourceVariants(canonicalID, sourceID, sourceSeriesID stri
 }
 
 func (s *Store) GetChapters(canonicalID string) ([]*ChapterRow, error) {
+	defer func(start time.Time) { observeDB("chapters_of", time.Since(start)) }(time.Now())
 	// Newest first — matches the legacy API contract the frontend expects
 	// (chapters[0] is the latest chapter, chapters[last] is chapter 1).
 	rows, err := s.db.Query(`SELECT id, series_id, number, number_key, volume,
