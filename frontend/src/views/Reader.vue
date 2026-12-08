@@ -93,6 +93,8 @@
         <h2 id="kh-h">Keyboard shortcuts</h2>
         <ul>
           <li><kbd>←</kbd> / <kbd>→</kbd> — previous / next page (paged) or chapter (strip)</li>
+          <li><kbd>A</kbd> / <kbd>D</kbd> — same as <kbd>←</kbd> / <kbd>→</kbd></li>
+          <li><kbd>W</kbd> / <kbd>S</kbd> — scroll up / down (strip) or turn the page (paged)</li>
           <li><kbd>?</kbd> — this help</li>
           <li><kbd>Esc</kbd> — close help</li>
         </ul>
@@ -170,17 +172,34 @@
 
     <!-- long strip mode -->
     <div v-else-if="store.readMode === 'strip'" :key="ch.id" class="reader" :class="{ zen: zenMode }" @click="onStripTap">
-      <img
-        v-for="(p, i) in ch.pages"
-        :key="p"
-        class="page"
-        :data-src="px(p, qWidth())"
-        :data-pending="pending[i] ? '1' : undefined"
-        :alt="`Page ${i + 1} of ${total}`"
-        width="800"
-        decoding="async"
-        :ref="(el) => (imgEls[i] = el)"
-      />
+      <template v-for="(p, i) in ch.pages" :key="p">
+        <img
+          class="page"
+          :class="{ 'page-failed': failed[i] }"
+          :data-src="px(p, qWidth())"
+          :data-pending="pending[i] ? '1' : undefined"
+          :alt="`Page ${i + 1} of ${total}`"
+          :width="pageDim(i) ? pageDim(i)[0] : 800"
+          :height="pageDim(i) ? pageDim(i)[1] : undefined"
+          :style="dimStyle(i)"
+          decoding="async"
+          :ref="(el) => (imgEls[i] = el)"
+        />
+        <button
+          v-if="failed[i]"
+          type="button"
+          class="pageplate"
+          :class="{ 'has-dim': !!pageDim(i) }"
+          :style="dimStyle(i)"
+          :aria-label="`Retry page ${i + 1}`"
+          @click.stop="retryPage(i)"
+        >
+          <span class="pageplate-frame">
+            <span class="pageplate-label">Tap to retry</span>
+            <span class="pageplate-title">Page {{ i + 1 }}</span>
+          </span>
+        </button>
+      </template>
       <div class="endcard" ref="endcardEl">
         <span class="endlabel">End of {{ ch.label }}</span>
         <div class="endnav">
@@ -268,9 +287,10 @@ import {
   pageAlternates,
 } from '../api.js'
 import { store, markChapterRead, savePageProgress, advancedMode } from '../store.js'
-import { useRouter } from 'vue-router'
+import { useRouter, useRoute } from 'vue-router'
 
 const router = useRouter()
+const route = useRoute()
 
 const props = defineProps({ id: { type: String, required: true } })
 const ch = ref(null)
@@ -373,6 +393,20 @@ const altSrc = reactive({})
 const altTried = new Set()
 const pageSrc = (i) => (ch.value ? px(altSrc[i] ?? ch.value.pages[i], qWidth()) : '')
 
+// Pages that failed even after the alternate swap (item 3):
+// their strip box becomes a tap-to-retry plate instead of a
+// silent hole.
+const failed = reactive({})
+
+// Server-sent page dimensions (item 2): when pageDims has an
+// entry for a page, its strip box is reserved at that aspect
+// ratio before the image arrives — no layout shift.
+const pageDim = (i) => (ch.value && ch.value.pageDims ? ch.value.pageDims[i] : null)
+const dimStyle = (i) => {
+  const d = pageDim(i)
+  return d ? { aspectRatio: `${d[0]} / ${d[1]}` } : undefined
+}
+
 async function swapAlternate(i) {
   if (!ch.value || altTried.has(i)) return false
   altTried.add(i)
@@ -392,6 +426,32 @@ let queue = []
 let active = 0
 let cancelled = false
 let seenObserver = null
+let stripEls = []
+const queuedIdx = new Set()
+const counted = new Set()
+
+// Strip preload window (item 4): only pages from WINDOW_BEHIND
+// behind to WINDOW_AHEAD ahead of the current page are queued;
+// everything else waits until reading reaches it. Concurrency
+// stays store.parallel, enforced by pump().
+const WINDOW_BEHIND = 2
+const WINDOW_AHEAD = 6
+
+function fillWindow(center) {
+  if (!stripEls.length || cancelled) return
+  const lo = Math.max(0, center - WINDOW_BEHIND)
+  const hi = Math.min(total.value - 1, center + WINDOW_AHEAD)
+  const order = []
+  for (let i = center; i <= hi; i++) order.push(i)
+  for (let i = center - 1; i >= lo; i--) order.push(i)
+  for (const i of order) {
+    const img = stripEls[i]
+    if (!img || img.dataset.done || queuedIdx.has(i)) continue
+    queuedIdx.add(i)
+    queue.push(img)
+  }
+  pump()
+}
 
 // Read state and progress are keyed by the CANONICAL chapter id so a
 // chapter read via any source variant shows as read everywhere.
@@ -432,7 +492,12 @@ function pump() {
       if (cancelled) return
       const i = Number(img.dataset.idx)
       pending.value[i] = false
-      loaded.value++
+      // Count each page once, however many attempts it took
+      // (alternate swap, retry plate) to settle.
+      if (!counted.has(i)) {
+        counted.add(i)
+        loaded.value++
+      }
       // Fallback for no-IntersectionObserver: all downloaded = read.
       // With IO available, read-state comes from actually seeing pages.
       if (loaded.value >= total.value && !seenObserver) markReadDone()
@@ -445,9 +510,19 @@ function pump() {
         const i = Number(img.dataset.idx)
         if (await swapAlternate(i)) {
           img.addEventListener('load', () => done(true), { once: true })
-          img.addEventListener('error', () => done(false), { once: true })
+          img.addEventListener(
+            'error',
+            () => {
+              failed[i] = true
+              done(false)
+            },
+            { once: true },
+          )
           img.src = pageSrc(i)
-        } else done(false)
+        } else {
+          failed[i] = true
+          done(false)
+        }
       },
       { once: true },
     )
@@ -507,6 +582,9 @@ async function initStrip() {
   loaded.value = 0
   active = 0
   queue = []
+  stripEls = []
+  queuedIdx.clear()
+  counted.clear()
   maxSeen.value = resumePage.value
   if (seenObserver) {
     seenObserver.disconnect()
@@ -520,9 +598,7 @@ async function initStrip() {
   els.forEach((img, i) => {
     img.dataset.idx = i
   })
-  // Prioritize loading from the resume point so jumping back in is fast.
-  const start = resumePage.value || 0
-  queue = [...els.slice(start), ...els.slice(0, start)]
+  stripEls = els
   // Track the furthest page actually seen: marks read at the end and
   // saves resume progress continuously.
   if ('IntersectionObserver' in window && els.length) {
@@ -530,10 +606,13 @@ async function initStrip() {
       for (const e of entries) {
         if (!e.isIntersecting) continue
         const i = Number(e.target.dataset.idx)
+        // The preload window follows whatever is on screen.
+        fillWindow(i)
         if (i > maxSeen.value) {
           maxSeen.value = i
           if (total.value - i <= 3) preloadNextChapter()
           savePageProgress(progKey(), i)
+          followPage(i)
           if (i >= resumePage.value) resumePage.value = 0
         }
         if (i >= total.value - 1) markReadDone()
@@ -541,20 +620,44 @@ async function initStrip() {
     })
     els.forEach((img) => seenObserver.observe(img))
   }
-  pump()
+  // Queue only the preload window around the resume point so
+  // jumping back in is fast (item 4); the window follows from
+  // there via the observer and the scrubber.
+  fillWindow(resumePage.value || 0)
 }
 
 function resumeStrip() {
+  fillWindow(resumePage.value)
   const els = imgEls.value.filter(Boolean)
   const img = els[resumePage.value]
   if (img) img.scrollIntoView({ block: 'start', behavior: 'smooth' })
   resumePage.value = 0
 }
 
+// Item 1: the URL names the page — #/chapter/<id>?p=<n>
+// (1-based). An explicit ?p= beats saved progress on load;
+// while reading, the URL follows the current page via
+// router.replace (never push: no history spam).
+function urlPageIdx() {
+  const n = Number(route.query.p)
+  if (!Number.isInteger(n) || n < 1) return -1
+  return n - 1
+}
+function followPage(idx) {
+  if (!ch.value || route.params.id !== props.id) return
+  const p = String(idx + 1)
+  if (route.query.p === p) return
+  router.replace({ query: { ...route.query, p } }).catch(() => {})
+}
+
 async function load() {
   // Fresh chapter: no page has a swapped alternate or an attempt.
   for (const k of Object.keys(altSrc)) delete altSrc[k]
+  for (const k of Object.keys(failed)) delete failed[k]
   altTried.clear()
+  stripEls = []
+  queuedIdx.clear()
+  counted.clear()
   cancelled = true
   if (seenObserver) {
     seenObserver.disconnect()
@@ -573,9 +676,16 @@ async function load() {
   advancedOnce = false
   try {
     ch.value = await chapterDetail(props.id)
-    // Restore per-page progress (cleared once the chapter is marked read).
-    const saved = store.pageProg[progKey()] || store.pageProg[props.id] || 0
-    if (saved > 0 && saved < ch.value.pages.length - 1) {
+    // Restore position: an explicit ?p= in the URL wins over
+    // saved per-page progress (a shared or refreshed link lands
+    // where it says); otherwise saved progress applies (cleared
+    // once the chapter is marked read). Landing on ?p= feeds
+    // back into saved progress through the usual save paths
+    // (the paged watcher, the strip observer).
+    const urlIdx = urlPageIdx()
+    const fromURL = urlIdx >= 0 && urlIdx < ch.value.pages.length
+    const saved = fromURL ? urlIdx : store.pageProg[progKey()] || store.pageProg[props.id] || 0
+    if (saved > 0 && (fromURL || saved < ch.value.pages.length - 1)) {
       if (store.readMode === 'paged') {
         pageIdx.value = saved
         maxSeen.value = saved
@@ -585,6 +695,9 @@ async function load() {
     }
     if (store.readMode === 'strip') {
       await initStrip()
+      // A shared link names its page: go straight to it instead
+      // of parking on the Resume button.
+      if (fromURL && saved > 0) scrubStrip(saved)
       enterZen()
     } else if (store.readMode === 'paged') enterZen()
   } catch (e) {
@@ -607,6 +720,29 @@ function dirPrev() {
 function scrubStrip(i) {
   const els = document.querySelectorAll('.reader img.page')
   if (els[i]) els[i].scrollIntoView({ block: 'start' })
+  // The preload window follows the jump (item 4).
+  fillWindow(i)
+}
+
+// Retry plate tap (item 3): re-queue the page through the
+// normal loader; success swaps the image back into its box.
+function retryPage(i) {
+  if (!failed[i]) return
+  failed[i] = false
+  const img = document.querySelectorAll('.reader img.page')[i]
+  if (!img) return
+  delete img.dataset.done
+  pending.value[i] = true
+  queue.unshift(img)
+  pump()
+}
+
+// Strip step-scroll for W/S (item 5): in zen the strip element
+// is the scroller; outside zen the window is.
+function scrollStrip(dy) {
+  const el = document.querySelector('.reader.zen')
+  if (el) el.scrollBy({ top: dy, behavior: 'smooth' })
+  else window.scrollBy({ top: dy, behavior: 'smooth' })
 }
 
 function onKey(e) {
@@ -619,18 +755,33 @@ function onKey(e) {
     return
   }
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return
+  if (e.ctrlKey || e.metaKey || e.altKey) return
+  const key = e.key.toLowerCase()
   if (store.readMode === 'paged' && ch.value) {
-    if (e.key === 'ArrowRight') {
+    if (e.key === 'ArrowRight' || key === 'd') {
       e.preventDefault()
       dirNext()
-    } else if (e.key === 'ArrowLeft') {
+    } else if (e.key === 'ArrowLeft' || key === 'a') {
       e.preventDefault()
       dirPrev()
+    } else if (key === 'w') {
+      e.preventDefault()
+      dirPrev()
+    } else if (key === 's') {
+      e.preventDefault()
+      dirNext()
     }
     return
   }
-  if (e.key === 'ArrowRight' && ch.value?.next_id) router.push(`/chapter/${ch.value.next_id}`)
-  if (e.key === 'ArrowLeft' && ch.value?.prev_id) router.push(`/chapter/${ch.value.prev_id}`)
+  // Strip: W/S step-scroll; A/D and the arrows change chapter.
+  if (key === 'w') {
+    e.preventDefault()
+    scrollStrip(-200)
+  } else if (key === 's') {
+    e.preventDefault()
+    scrollStrip(200)
+  } else if ((e.key === 'ArrowRight' || key === 'd') && ch.value?.next_id) router.push(`/chapter/${ch.value.next_id}`)
+  else if ((e.key === 'ArrowLeft' || key === 'a') && ch.value?.prev_id) router.push(`/chapter/${ch.value.prev_id}`)
 }
 
 watch(() => props.id, load, { immediate: true })
@@ -640,9 +791,13 @@ watch(
     if (store.readMode === 'strip') pump()
   },
 )
-// Persist paged-mode position continuously.
+// Persist paged-mode position continuously, and let the URL
+// follow it (item 1).
 watch(pageIdx, (v) => {
-  if (ch.value) savePageProgress(progKey(), v)
+  if (ch.value) {
+    savePageProgress(progKey(), v)
+    if (store.readMode === 'paged') followPage(v)
+  }
 })
 watch(
   () => store.readMode,
