@@ -41,7 +41,7 @@
     </div>
     <p v-if="s.description" class="desc">{{ s.description }}</p>
 
-    <section v-if="s.sources && s.sources.length" class="block" aria-labelledby="src-h">
+    <section v-if="advanced && s.sources && s.sources.length" class="block" aria-labelledby="src-h">
       <div class="kicker">
         <span class="tag">Sources</span>
         <h2 id="src-h">Where chapters come from</h2>
@@ -83,8 +83,9 @@
                     @focus="prefetchChapter(c.id)" @pointerdown="prefetchChapter(c.id)">
           <span class="idx">{{ String(asc ? chapOffset + i + 1 : s.chapters.length - (chapOffset + i)).padStart(2, '0') }}</span>
           {{ c.label || `Chapter ${asc ? chapOffset + i + 1 : s.chapters.length - (chapOffset + i)}` }}
-          <span v-if="c.origin === 'fill'" class="srcbadge">{{ chosenSourceName(c) }} only</span>
-          <span v-else-if="c.variants && c.variants.length > 1" class="srcbadge">{{ c.variants.length }} sources</span>
+          <span v-if="advanced && c.origin === 'fill'" class="srcbadge">{{ chosenSourceName(c) }} only</span>
+          <span v-else-if="advanced && c.variants && c.variants.length > 1" class="srcbadge">{{ c.variants.length }} sources</span>
+          <span v-if="chosenPageCount(c)" class="pgcount">{{ chosenPageCount(c) }} pages</span>
           <span v-if="store.read[c.id]" class="done" aria-label="read">✓</span>
         </RouterLink>
       </li>
@@ -125,6 +126,17 @@ import { store, toggleBookmark } from '../store.js'
 import SeriesCard from '../components/SeriesCard.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
+
+// Silent-merge plan D1/D2: source attribution (Sources section,
+// per-source badges, policies) is hidden by default — the merge
+// is invisible. Advanced mode (wc_advanced=1, or ?advanced=1)
+// restores it.
+const advanced = ref((() => {
+  try {
+    return localStorage.getItem('wc_advanced') === '1' ||
+      new URLSearchParams(location.search).get('advanced') === '1'
+  } catch { return false }
+})())
 const s = ref(null)
 const error = ref(false)
 const asc = ref(false)
@@ -166,6 +178,14 @@ function disarmChapter() { clearTimeout(chTimer) }
 function chosenSourceName(c) {
   const v = (c.variants || []).find(v => v.id === c.chosen_variant_id)
   return v ? v.source_name : ''
+}
+
+// Silent-merge plan D3: a chapter row shows the preferred
+// variant's page count (when known) — no source attribution in
+// the default UI.
+function chosenPageCount(c) {
+  const v = (c.variants || []).find(v => v.id === c.chosen_variant_id)
+  return v && v.page_count ? v.page_count : 0
 }
 
 async function changePolicy(src, mode) {
