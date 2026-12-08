@@ -51,3 +51,12 @@ jobs:
         run: docker build -t weebclone:ci .
       - name: Smoke check-config inside image
         run: docker run --rm --entrypoint /weeb-go weebclone:ci --check-config
+      - name: Smoke --version inside image
+        run: docker run --rm --entrypoint /weeb-go weebclone:ci --version
+      - name: Generate SBOM (CycloneDX)
+        uses: anchore/sbom-action@v0
+        with:
+          image: weebclone:ci
+          format: cyclonedx-json
+          output-file: sbom.cdx.json
+          upload-artifact: true

@@ -1,0 +1,17 @@
+/* Self-hosted variable fonts (plan §1.6): Space Grotesk and
+   JetBrains Mono, latin subset, downloaded from Google Fonts on
+   2026-12-08. No runtime dependency on fonts.googleapis.com. */
+@font-face {
+  font-family: 'Space Grotesk';
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url('/fonts/space-grotesk.woff2') format('woff2');
+}
+@font-face {
+  font-family: 'JetBrains Mono';
+  font-style: normal;
+  font-weight: 400 600;
+  font-display: swap;
+  src: url('/fonts/jetbrains-mono.woff2') format('woff2');
+}
