@@ -2,25 +2,20 @@
 
 How to run, back up, restore, and debug the weebclone service.
 
-## Owner-only MAL (owner directive 2026-12-08)
+## Per-account MAL and cross-account isolation
 
-WeebClone is a **single-user** site. MAL integration exists only
-so the owner can sync his own reading with his own MAL account
-(`gotthea`). This supersedes the revision plan's per-account
-multi-user principle (plan §1 principle 6) and its §2.5/§4
-assumptions:
+Anyone may log in with their own MyAnimeList account and sync
+their own library (owner's final position 2026-12-08: per-account
+MAL stands; no owner gate). Links are per-account: `oauth_tokens`
+is keyed by MAL account, sessions name exactly one account, and
+every gated route resolves the caller through that session and
+acts on that account's link only.
 
-- `WEEB_MAL_OWNER` (production: `gotthea`) gates everything MAL:
-  the OAuth callback rejects any other MAL account (no tokens
-  stored, no session issued), and sessions naming any other
-  account are refused on all gated routes (status, list, update,
-  resolve, matches, policies, choices, link).
-- Token rows for non-owner accounts, if any ever exist in
-  `oauth_tokens`, are unreachable: gated routes resolve the
-  caller through the owner-checked session first.
-- With `WEEB_MAL_OWNER` unset, the gate is open (local dev) and
-  the boot log prints a prominent WARN. Production must never run
-  unset.
+**Hard invariant:** no user can ever access another user's MAL
+library or tokens. This is enforced structurally (there is no
+route that takes an account parameter; the account always comes
+from the signed session) and proven by
+`backend/internal/mal/isolation_test.go`.
 
 ## Health and readiness
 
@@ -51,8 +46,7 @@ image-proxy URLs (the proxy logs hosts only, via upstream errors).
 ## Backups and restore (§4.2)
 
 The catalog DB is a rebuildable cache **except** per-series
-policies, chapter choices, match candidates, and the owner's MAL
-tokens. Back it up daily:
+policies, chapter choices, match candidates, and users' MAL tokens. Back it up daily:
 
 ```sh
 weebclone --backup-now
@@ -78,8 +72,8 @@ curl localhost:8079/readyz   # expect 200
 curl localhost:8079/api/search?q=naruto
 ```
 
-A restore is only "done" when `/readyz` is 200 and the owner's
-MAL status shows linked after owner login. Record the measured
+A restore is only "done" when `/readyz` is 200 and a test
+account's MAL status shows linked after login. Record the measured
 restore time here after each rehearsal: _not yet rehearsed
 against a production snapshot (no backup destination credentials
 configured yet)._
@@ -97,8 +91,8 @@ configured yet)._
 
 `railway.toml` declares the `/readyz` healthcheck. A staging
 environment (separate Railway environment with its own volume,
-its own MAL app + redirect URI, its own session secret and
-`WEEB_MAL_OWNER`) is documented in the revision plan §4.5 but
+its own MAL app + redirect URI, and its own session secret) is
+documented in the revision plan §4.5 but
 **not yet created** — creating it needs the owner's Railway
 dashboard. Until then, changes are verified locally (build, vet,
 tests, `--check-config`) before deploy.

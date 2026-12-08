@@ -42,11 +42,13 @@ async function postBody(path, body) {
   return r.json()
 }
 
-/** MyAnimeList sync (backend holds the OAuth tokens). Sync and
- * catalog curation are owner-only: logging in with MyAnimeList
- * sets a session cookie that rides along on these calls
- * automatically. (The short-lived wc_mal_key from the key-gate
- * design is cleaned up here; nothing reads it anymore.) */
+/** MyAnimeList sync (backend holds the OAuth tokens, per
+ * account). Sync and catalog curation are login-gated: logging
+ * in with MyAnimeList sets a session cookie that rides along on
+ * these calls automatically, and each session only ever touches
+ * its own account's link. (The short-lived wc_mal_key from the
+ * key-gate design is cleaned up here; nothing reads it
+ * anymore.) */
 try { localStorage.removeItem('wc_mal_key') } catch { /* ignore */ }
 export const malStatus = () => api('/api/mal/status')
 export const malList = () => api('/api/mal/list')

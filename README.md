@@ -27,17 +27,16 @@ never silently picks a winner:
 
 Design: `docs/MERGE-SOURCE-DESIGN.md`.
 
-## MyAnimeList sync — owner only
+## MyAnimeList sync — per-account
 
-**Owner directive 2026-12-08 — this supersedes the revision
-plan's per-account multi-user principle:** WeebClone is a
-single-user site. MAL integration exists only so the site owner
-can sync his own reading with his own MAL account. Set
-`WEEB_MAL_OWNER` to the owner's MAL username (production:
-`gotthea`): the OAuth callback rejects any other MAL account, and
-sessions for any other account are refused on every MAL-gated
-route. A stranger who finds the site cannot link their account
-or reach the owner's library.
+Anyone who uses the site can log in with their own MyAnimeList
+account and sync their own library (owner's final position,
+2026-12-08: "community for community"). Links are **per-account**:
+tokens are stored keyed by MAL account, and every sync route acts
+only on the session account's own link. The hard invariant: no
+user can ever access another user's MAL library or tokens —
+covered by a dedicated isolation test
+(`backend/internal/mal/isolation_test.go`).
 
 ## API
 
@@ -56,10 +55,10 @@ at `/api/docs`. Summary:
 | `GET /api/chapter/{id}` | Page images + prev/next nav |
 | `GET /api/resolve?source=&id=` | Source-native id → canonical id |
 | `GET /img?u=&w=` | Image proxy (`w` = downscale width px) |
-| `GET /api/matches/pending`, `POST /api/matches/{id}/accept\|reject` | Merge confirm queue (owner session) |
-| `PUT /api/series/{id}/source-policy`, `PUT /api/chapters/{id}/choice` | Duplicate policies (owner session) |
-| `POST /api/series/{id}/link` | Manual source link (owner session) |
-| `GET /api/mal/status`, `GET /api/mal/login`, `GET /api/mal/callback`, `POST /api/mal/logout`, `POST /api/mal/unlink`, `GET /api/mal/list`, `POST /api/mal/update`, `POST /api/mal/resolve`, `POST /api/mal/resolve-titles` | MAL sync (owner only) |
+| `GET /api/matches/pending`, `POST /api/matches/{id}/accept\|reject` | Merge confirm queue (MAL session) |
+| `PUT /api/series/{id}/source-policy`, `PUT /api/chapters/{id}/choice` | Duplicate policies (MAL session) |
+| `POST /api/series/{id}/link` | Manual source link (MAL session) |
+| `GET /api/mal/status`, `GET /api/mal/login`, `GET /api/mal/callback`, `POST /api/mal/logout`, `POST /api/mal/unlink`, `GET /api/mal/list`, `POST /api/mal/update`, `POST /api/mal/resolve`, `POST /api/mal/resolve-titles` | MAL sync (per-account) |
 | `GET /healthz`, `GET /readyz` | Liveness / readiness probes |
 | `GET /api/version` | Build version, commit, build date |
 | `GET /metrics` | Prometheus metrics (only when `WEEB_METRICS_TOKEN` is set) |
@@ -81,10 +80,10 @@ Subcommands: `--backup-now` (snapshot the DB, §4.2 of the plan),
 ## Deploy (Railway)
 
 Add a volume mounted at `/data`, set `WEEB_DB_PATH=/data/weeb.db`
-and the secrets from `docs/SECRETS.md` — including
-`WEEB_MAL_OWNER=gotthea`. The catalog DB is a rebuildable cache,
-except per-series policies, chapter choices, match candidates and
-the owner's MAL tokens, which are precious: back them up
+and the secrets from `docs/SECRETS.md`. The catalog DB is a
+rebuildable cache, except per-series policies, chapter choices,
+match candidates and users' MAL tokens, which are precious:
+back them up
 (`docs/OPERATIONS.md`).
 
 Operations: `docs/OPERATIONS.md` · Runbook: `docs/RUNBOOK.md` ·

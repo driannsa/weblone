@@ -10,7 +10,6 @@ an uncommitted local `.env`. **Never commit a filled `.env`.**
 | `WEEB_SESSION_SECRET` | Signs session cookies (HMAC). Min 32 bytes. Required when MAL is configured. | Railway env | See "Session secret rotation" below. |
 | `WEEB_SESSION_SECRET_PREV` | Previous session secret during a rotation window | Railway env, temporarily | Remove after one session TTL (90 days). |
 | `WEEB_TOKEN_ENC_KEY` | AES-256-GCM key encrypting MAL tokens at rest. Base64, 32 bytes: `openssl rand -base64 32` | Railway env | See "Token key rotation" below. |
-| `WEEB_MAL_OWNER` | Not a secret — the owner's MAL username (`gotthea`). Listed here because it is security-relevant: it is the owner gate for all MAL routes. | Railway env | Change only if the owner changes MAL accounts; old-account tokens should be unlinked first. |
 | `WEEB_METRICS_TOKEN` | Bearer token for `GET /metrics` | Railway env | Replace and redeploy; scrapers pick up the new token from their own config. |
 | Backup credentials | Whatever `WEEB_BACKUP_UPLOAD_CMD` uses (e.g. rclone config) | The backup job's environment, not the app's | Per the storage provider. |
 
@@ -35,13 +34,6 @@ There is no one-shot re-encryption subcommand yet. Procedure:
 3. Set `WEEB_TOKEN_ENC_KEY` to the new key and start the service
    against a copy of the DB where tokens were first decrypted —
    in practice: unlink MAL in the UI (deletes the tokens), swap
-   the key, redeploy, and log in again as the owner. For a
-   single-user site this is the pragmatic path: one fresh login
-   re-creates the only token row that matters, encrypted under
-   the new key.
-
-## Owner gate expectation
-
-Production **must** set `WEEB_MAL_OWNER=gotthea`. Without it the
-boot log prints a prominent WARN and any MAL account could link —
-that state is for local development only.
+   the key, redeploy, and have each user log in again. Token
+   rows are per-account, so each fresh login re-creates that
+   account's row encrypted under the new key.
