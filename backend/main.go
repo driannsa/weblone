@@ -13,6 +13,7 @@ package main
 import (
 	"crypto/tls"
 	"crypto/x509"
+	"fmt"
 	"log"
 	"net"
 	"net/http"
@@ -66,14 +67,30 @@ func newHTTPClient() *http.Client {
 }
 
 func main() {
+	cfg := loadConfig()
+	for _, arg := range os.Args[1:] {
+		switch arg {
+		case "--version":
+			fmt.Println("weebclone", version)
+			os.Exit(0)
+		case "--check-config":
+			if err := cfg.validate(); err != nil {
+				fmt.Fprintln(os.Stderr, "config invalid:", err)
+				os.Exit(1)
+			}
+			fmt.Println("config ok")
+			os.Exit(0)
+		}
+	}
+	if err := cfg.validate(); err != nil {
+		log.Fatalf("config invalid: %v", err)
+	}
+
 	httpClient = newHTTPClient()
 	initImgProxy()
 
 	// metadata store (docs/MERGE-SOURCE-DESIGN.md §6)
-	dbPath := os.Getenv("WEEB_DB_PATH")
-	if dbPath == "" {
-		dbPath = "weeb.db"
-	}
+	dbPath := cfg.dbPath
 	st, err := openStore(dbPath)
 	if err != nil {
 		log.Fatalf("open store: %v", err)
@@ -131,10 +148,8 @@ func main() {
 	eng := engine()
 	srv := httpapi.New(store, eng, wc, imgHandler, mal.New(st, httpClient, eng))
 
-	port := os.Getenv("PORT")
-	if port == "" {
-		port = "8078"
-	}
+	port := cfg.port
+	log.Print(cfg.summary(disabledSrc))
 	log.Printf("weebclone listening on :%s", port)
 	log.Fatal(http.ListenAndServe(":"+port, srv.Handler()))
 }
