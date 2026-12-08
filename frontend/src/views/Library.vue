@@ -16,20 +16,20 @@
       <template v-else-if="!mal.unlocked">
         <div class="sync-id">
           <span class="sync-kicker">MyAnimeList</span>
-          <span class="sync-dim">MAL sync is owner-only on this site — it syncs the site owner's own reading list. If that's you, sign in with your MAL account.</span>
+          <span class="sync-dim">Log in with your MAL account to sync this library across your devices.</span>
         </div>
         <div class="sync-actions">
-          <a class="btn" href="/api/mal/login">Owner sign-in (MyAnimeList)</a>
+          <a class="btn" href="/api/mal/login">Log in with MyAnimeList</a>
         </div>
       </template>
 
       <template v-else-if="!mal.linked">
         <div class="sync-id">
           <span class="sync-kicker">MyAnimeList</span>
-          <span class="sync-dim">Owner session active, but no MAL link is stored. Reconnect to link the owner's MAL list.</span>
+          <span class="sync-dim">Keep this library in sync with your MAL manga list.</span>
         </div>
         <div class="sync-actions">
-          <a class="btn" href="/api/mal/login">Reconnect MyAnimeList</a>
+          <a class="btn" href="/api/mal/login">Connect MyAnimeList</a>
         </div>
       </template>
 

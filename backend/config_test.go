@@ -15,7 +15,6 @@ func TestValidateConfig(t *testing.T) {
 		{"literal placeholder rejected", appConfig{dbPath: "weeb.db", sessionSecret: "changeme"}, true},
 		{"full MAL ok", appConfig{dbPath: "weeb.db", malIDSet: true, malSecretSet: true, sessionSecret: "0123456789abcdef0123456789abcdef"}, false},
 		{"unwritable db dir rejected", appConfig{dbPath: "/nonexistent-dir-xyz/weeb.db"}, true},
-		{"owner set without MAL is a no-op warning, not an error", appConfig{dbPath: "weeb.db", malOwnerSet: true}, false},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

@@ -15,7 +15,6 @@ type appConfig struct {
 	malIDSet      bool
 	malSecretSet  bool
 	sessionSecret string
-	malOwnerSet   bool
 	port          string
 }
 
@@ -33,7 +32,6 @@ func loadConfig() appConfig {
 		malIDSet:      os.Getenv("MAL_CLIENT_ID") != "",
 		malSecretSet:  os.Getenv("MAL_CLIENT_SECRET") != "",
 		sessionSecret: os.Getenv("WEEB_SESSION_SECRET"),
-		malOwnerSet:   os.Getenv("WEEB_MAL_OWNER") != "",
 		port:          port,
 	}
 }
@@ -98,6 +96,6 @@ func (c appConfig) summary(disabled map[string]bool) string {
 	for id := range disabled {
 		off = append(off, id)
 	}
-	return fmt.Sprintf("config: db=%s port=%s mal_configured=%s session_secret_set=%s mal_owner_set=%s disabled_sources=%s",
-		c.dbPath, c.port, yn(c.malConfigured()), yn(c.sessionSecret != ""), yn(c.malOwnerSet), strings.Join(off, ","))
+	return fmt.Sprintf("config: db=%s port=%s mal_configured=%s session_secret_set=%s disabled_sources=%s",
+		c.dbPath, c.port, yn(c.malConfigured()), yn(c.sessionSecret != ""), strings.Join(off, ","))
 }
