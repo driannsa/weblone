@@ -1,55 +1,93 @@
-# weeb-clone v2
+# weebclone
 
-Manga reader cloning weebcentral.com — rebuilt from scratch:
+A single-user manga reader that merges multiple upstream sources
+into one canonical catalog.
 
-- **Backend: Go** (`backend/`) — scrapes weebcentral's htmx fragments, serves JSON.
-  Image proxy with byte-capped LRU cache, singleflight fetch dedup, and
-  on-the-fly downscale (`?w=`) via Lanczos → JPEG. Immutable cache headers.
-- **Frontend: Vue 3 + Vite, built with bun** (`frontend/`) — Swiss/Bauhaus skin.
+- **Backend: Go** (`backend/`) — modular monolith: source adapters
+  (`internal/sources/`), a merge engine (`internal/merge/`), a
+  SQLite metadata store (`internal/store/`), an image proxy
+  (`internal/imgproxy/`), and the HTTP layer (`internal/httpapi/`).
+- **Frontend: Vue 3 + Vite, built with bun** (`frontend/`).
+- **Extension: Mihon** (`extension/`) — a Mihon/Tachiyomi
+  extension that reads from this backend.
+
+## Sources and the merge rule
+
+WeebCentral (priority 1) is the **base** source. MangaPill
+(priority 2) only **fills** what WeebCentral lacks. MangaDot
+(priority 3) is a stub pending recon. When sources duplicate a
+series or chapter, the user-facing policy decides — the merge
+never silently picks a winner:
+
+- chapters merge by exact chapter key, never fuzzily;
+- per-series source policies (`prefer` / `fill` / `ignore`) and
+  per-chapter variant choices override the global priority;
+- uncertain series matches go to a human confirm queue
+  (`/matches`), never an automatic merge.
+
+Design: `docs/MERGE-SOURCE-DESIGN.md`.
+
+## MyAnimeList sync — owner only
+
+**Owner directive 2026-12-08 — this supersedes the revision
+plan's per-account multi-user principle:** WeebClone is a
+single-user site. MAL integration exists only so the site owner
+can sync his own reading with his own MAL account. Set
+`WEEB_MAL_OWNER` to the owner's MAL username (production:
+`gotthea`): the OAuth callback rejects any other MAL account, and
+sessions for any other account are refused on every MAL-gated
+route. A stranger who finds the site cannot link their account
+or reach the owner's library.
 
 ## API
+
+The contract is `backend/internal/httpapi/openapi.yaml`
+(OpenAPI 3.1), served at `/api/openapi.yaml` with a small index
+at `/api/docs`. Summary:
 
 | Endpoint | Description |
 |---|---|
 | `GET /api/hot?sort=` | Hot series (`weekly_views`, `monthly_views`, `total_views`) |
 | `GET /api/latest/{page}` | Latest chapter updates |
-| `GET /api/search?q=` | Quick text search |
-| `GET /api/browse?text=&tag=&sort=&order=` | Filtered browse (32 genres, 6 sorts) |
-| `GET /api/genres` | Genre + sort lists |
-| `GET /api/series/{id}` | Detail + full chapter list |
+| `GET /api/search?q=` | Search (DB first, live sources on a miss) |
+| `GET /api/browse?...` | Filtered browse (genres, sorts, statuses, types) |
+| `GET /api/genres` | Filter vocabularies |
+| `GET /api/series/{id}` | Series detail + merged chapter list |
 | `GET /api/chapter/{id}` | Page images + prev/next nav |
+| `GET /api/resolve?source=&id=` | Source-native id → canonical id |
 | `GET /img?u=&w=` | Image proxy (`w` = downscale width px) |
+| `GET /api/matches/pending`, `POST /api/matches/{id}/accept\|reject` | Merge confirm queue (owner session) |
+| `PUT /api/series/{id}/source-policy`, `PUT /api/chapters/{id}/choice` | Duplicate policies (owner session) |
+| `POST /api/series/{id}/link` | Manual source link (owner session) |
+| `GET /api/mal/status`, `GET /api/mal/login`, `GET /api/mal/callback`, `POST /api/mal/logout`, `POST /api/mal/unlink`, `GET /api/mal/list`, `POST /api/mal/update`, `POST /api/mal/resolve`, `POST /api/mal/resolve-titles` | MAL sync (owner only) |
+| `GET /healthz`, `GET /readyz` | Liveness / readiness probes |
+| `GET /api/version` | Build version, commit, build date |
+| `GET /metrics` | Prometheus metrics (only when `WEEB_METRICS_TOKEN` is set) |
 
-Run locally: `go run ./backend` (serves `./frontend/dist`, build it first with `bun run build`).
+## Run locally
 
-## Merge sources
+```sh
+cd frontend && bun install && bun run build   # build the SPA once
+cd ../backend && go run .                      # serves on :8078
+```
 
-Multiple upstream sources merge into one canonical catalog, backed by a
-SQLite metadata DB (design: `docs/MERGE-SOURCE-DESIGN.md`).
+Configuration is by environment variable; see `.env.example` for
+the full table. `go run . --check-config` validates the
+environment and exits; `--version` prints the build version.
 
-- Sources are adapters behind one Go interface (`backend/source.go`):
-  WeebCentral (priority 1), Toonkotsu (priority 2, metadata-only —
-  its chapter pages are gated behind a human check, so merged
-  chapters read through a readable variant and Toonkotsu-only
-  chapters link out), MangaDot (priority 3, stub).
-- The DB stores metadata only (series, aliases, chapter index, source
-  mappings, duplicate policies, match candidates). Page images are never
-  stored — they still flow through `/img` from the original source.
-- Series identity is resolved by alias matching + a scoring engine +
-  an AniList bridge (romaji/English/native title sets), with a human
-  confirm queue at `/matches` for uncertain pairs.
-- Chapter lists are the union of all sources; duplicates resolve by
-  policy: global priority → per-series prefer/fill/ignore → per-chapter
-  variant choice (reader source switcher).
+Subcommands: `--backup-now` (snapshot the DB, §4.2 of the plan),
+`--migrate-only`, `--migrate-dry-run`.
 
-New endpoints: `GET /api/matches/pending`, `POST /api/matches/{id}/accept|reject`,
-`PUT /api/series/{id}/source-policy`, `PUT /api/chapters/{id}/choice`,
-`GET /api/resolve?source=&id=`. Existing endpoints keep their shapes;
-series/chapter ids are now canonical (source-native ids still resolve).
+## Deploy (Railway)
 
-Env: `WEEB_DB_PATH` (default `./weeb.db`; production: `/data/weeb.db`),
-`WEEB_NO_BRIDGE=1` disables the AniList bridge.
+Add a volume mounted at `/data`, set `WEEB_DB_PATH=/data/weeb.db`
+and the secrets from `docs/SECRETS.md` — including
+`WEEB_MAL_OWNER=gotthea`. The catalog DB is a rebuildable cache,
+except per-series policies, chapter choices, match candidates and
+the owner's MAL tokens, which are precious: back them up
+(`docs/OPERATIONS.md`).
 
-**Deploy (Railway):** add a volume mounted at `/data` to the existing
-service and set `WEEB_DB_PATH=/data/weeb.db`. The DB rebuilds lazily if
-lost — it is a cache with memory, not a source of truth.
+Operations: `docs/OPERATIONS.md` · Runbook: `docs/RUNBOOK.md` ·
+Secrets: `docs/SECRETS.md` · Scaling limits: `docs/SCALING.md` ·
+Legal posture: `docs/LEGAL.md` · Contributing: `CONTRIBUTING.md` ·
+Security policy: `SECURITY.md`.

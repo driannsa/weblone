@@ -215,6 +215,12 @@ func main() {
 
 	port := cfg.port
 	log.Print(cfg.summary(disabledSrc))
+	if cfg.malOwnerSet && !cfg.malConfigured() {
+		// Not an error (config.go keeps validation strict-only):
+		// the owner gate simply has nothing to gate until MAL is
+		// configured.
+		log.Print("WARN: WEEB_MAL_OWNER is set but MAL is not configured; the owner gate is a no-op until MAL_CLIENT_ID/MAL_CLIENT_SECRET are set")
+	}
 
 	// Graceful shutdown (§3.3): on SIGINT/SIGTERM, stop accepting
 	// and drain in-flight requests for up to 15s, then close the

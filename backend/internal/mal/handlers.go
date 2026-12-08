@@ -23,10 +23,10 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 
 // Register mounts the MAL routes on the app mux. Login and
 // callback are open (they ARE the login); everything else sits
-// behind the caller's own MAL session. Links are per-account:
-// each visitor links and syncs only their own MyAnimeList
-// account, and gated routes act on the session account's link
-// only — never on anyone else's.
+// behind the owner's MAL session. This is a single-user site
+// (owner directive 2026-12-08): MAL sync serves the site owner
+// only, the callback rejects any other MAL account, and gated
+// routes act on the owner's link only.
 func (c *Client) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/mal/status", c.handleStatus)
 	mux.HandleFunc("GET /api/mal/login", c.handleLogin)
@@ -132,12 +132,19 @@ func (c *Client) handleCallback(w http.ResponseWriter, r *http.Request) {
 		fail("MyAnimeList rejected the login, try again")
 		return
 	}
-	// Links are per-account: this login stores its tokens under
-	// the account it authenticated as. Enrolling (or refreshing)
-	// one account never touches another account's link.
 	name, err := c.fetchAccountName(r.Context(), t.access)
 	if err != nil || name == "" {
 		fail("could not verify the MyAnimeList account, try again")
+		return
+	}
+	// Owner gate (owner directive 2026-12-08): this deployment
+	// syncs ONLY the owner's MAL account. A login by anyone else
+	// is refused here — no tokens are stored and no session is
+	// issued — so a stranger who finds the site can never link
+	// their account or reach the owner's library through it.
+	if !c.isOwner(name) {
+		log.Printf("mal callback: rejected non-owner login for account %q (owner-only site)", name)
+		fail("owner only: MAL sync on this site is restricted to the site owner's account")
 		return
 	}
 	t.account = name
