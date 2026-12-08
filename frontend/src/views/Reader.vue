@@ -114,6 +114,7 @@
     <!-- paged mode -->
     <div
       v-if="store.readMode === 'paged' && total"
+      :key="ch.id"
       class="paged"
       :class="{ zen: zenMode }"
       @touchstart.passive="tsX = $event.touches[0].clientX"
@@ -168,7 +169,7 @@
     </div>
 
     <!-- long strip mode -->
-    <div v-else-if="store.readMode === 'strip'" class="reader" :class="{ zen: zenMode }" @click="onStripTap">
+    <div v-else-if="store.readMode === 'strip'" :key="ch.id" class="reader" :class="{ zen: zenMode }" @click="onStripTap">
       <img
         v-for="(p, i) in ch.pages"
         :key="p"
@@ -180,25 +181,38 @@
         decoding="async"
         :ref="(el) => (imgEls[i] = el)"
       />
-      <Transition name="zfade">
-        <div v-if="zenMode && chromeVisible" class="zen-top">
-          <RouterLink class="zbtn" :to="`/series/${ch.series_id}`" aria-label="Back to series">&larr;</RouterLink>
-          <span class="ztitle">{{ ch.label }}</span>
-          <span class="zcount mono">{{ maxSeen + 1 }} / {{ total }}</span>
-          <button class="zbtn" type="button" @click="exitZen" aria-label="Exit fullscreen">&#215;</button>
-        </div>
-      </Transition>
-      <Transition name="zfade">
-        <nav v-if="zenMode && chromeVisible" class="zen-bottom" aria-label="Chapter navigation">
+      <div class="endcard" ref="endcardEl">
+        <span class="endlabel">End of {{ ch.label }}</span>
+        <div class="endnav">
           <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
             >&larr; Prev ch.</RouterLink
           >
-          <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch.</button>
           <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. &rarr;</RouterLink>
-          <button v-else class="btn btn-sm" disabled>Next ch.</button>
-        </nav>
-      </Transition>
+        </div>
+        <span v-if="ch.next_id" class="endhint">Keep scrolling to continue</span>
+      </div>
     </div>
+
+    <!-- strip zen chrome: viewport-fixed (NOT inside the scrolling
+         strip, where absolute bars would stay with page 1) -->
+    <Transition name="zfade">
+      <div v-if="store.readMode === 'strip' && zenMode && chromeVisible" class="zen-top szen">
+        <RouterLink class="zbtn" :to="`/series/${ch.series_id}`" aria-label="Back to series">&larr;</RouterLink>
+        <span class="ztitle">{{ ch.label }}</span>
+        <span class="zcount mono">{{ maxSeen + 1 }} / {{ total }}</span>
+        <button class="zbtn" type="button" @click="exitZen" aria-label="Exit fullscreen">&#215;</button>
+      </div>
+    </Transition>
+    <Transition name="zfade">
+      <nav v-if="store.readMode === 'strip' && zenMode && chromeVisible" class="zen-bottom szen" aria-label="Chapter navigation">
+        <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
+          >&larr; Prev ch.</RouterLink
+        >
+        <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch.</button>
+        <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. &rarr;</RouterLink>
+        <button v-else class="btn btn-sm" disabled>Next ch.</button>
+      </nav>
+    </Transition>
 
     <!-- strip mode: page scrubber + loaded count in a fixed
          bottom bar, reachable while scrolling the strip -->
@@ -307,6 +321,34 @@ function onStripTap() {
   // In strip zen a tap toggles the chrome, like paged's middle
   // tap zone; outside zen taps do nothing.
   if (zenMode.value) toggleChrome()
+}
+
+// ---- strip end-of-chapter: keep scrolling past the end to flow
+// into the next chapter (the end card also carries the buttons) ----
+const endcardEl = ref(null)
+let advancedOnce = false
+function endVisible() {
+  const el = endcardEl.value
+  if (!el) return false
+  const r = el.getBoundingClientRect()
+  return r.top < window.innerHeight && r.bottom <= window.innerHeight + 80
+}
+function goNextChapter() {
+  if (advancedOnce || !ch.value || !ch.value.next_id) return
+  if (store.readMode !== 'strip') return
+  advancedOnce = true
+  router.push(`/chapter/${ch.value.next_id}`)
+}
+function onWheelIntent(e) {
+  if (e.deltaY > 0 && endVisible()) goNextChapter()
+}
+let touchStartY = null
+function onTouchStart(e) {
+  touchStartY = e.touches[0].clientY
+}
+function onTouchMove(e) {
+  if (touchStartY === null) return
+  if (touchStartY - e.touches[0].clientY > 30 && endVisible()) goNextChapter()
 }
 
 const modes = [
@@ -527,6 +569,7 @@ async function load() {
   pageIdx.value = 0
   resumePage.value = 0
   maxSeen.value = 0
+  advancedOnce = false
   try {
     ch.value = await chapterDetail(props.id)
     // Restore per-page progress (cleared once the chapter is marked read).
@@ -611,9 +654,15 @@ watch(
   },
 )
 document.addEventListener('keydown', onKey)
+window.addEventListener('wheel', onWheelIntent, { passive: true })
+window.addEventListener('touchstart', onTouchStart, { passive: true })
+window.addEventListener('touchmove', onTouchMove, { passive: true })
 onBeforeUnmount(() => {
   cancelled = true
   clearTimeout(chromeTimer)
+  window.removeEventListener('wheel', onWheelIntent)
+  window.removeEventListener('touchstart', onTouchStart)
+  window.removeEventListener('touchmove', onTouchMove)
   if (seenObserver) {
     seenObserver.disconnect()
     seenObserver = null
