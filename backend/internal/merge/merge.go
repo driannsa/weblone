@@ -728,6 +728,8 @@ func (e *Engine) ChooseVariant(ch *store.ChapterRow, policies map[string]string)
 	if choice := e.store.GetChoice(ch.ID); choice != "" {
 		for _, v := range ch.Variants {
 			if v.ID == choice && policies[v.SourceID] != "ignore" {
+				// An explicit per-chapter choice is final: the
+				// page-count rule below never overrides it (A1).
 				return v
 			}
 		}
@@ -752,6 +754,31 @@ func (e *Engine) ChooseVariant(ch *store.ChapterRow, policies map[string]string)
 	}
 	if best == nil { // everything ignored except explicit variants; fall back to first
 		return ch.Variants[0]
+	}
+	// Page-count awareness (silent-merge plan A1): a copy that is
+	// substantially fuller than the preference winner is the
+	// better read — some sources drop pages. "Substantially" is
+	// more than max(2, 20% of the winner's pages) extra; within
+	// that tolerance the preference order stands. Counts are the
+	// store's recorded page counts (learned on read/sync); an
+	// unknown count is 0, so a known-full copy beats an unknown
+	// one, per the plan's formula.
+	tolerance := 2
+	if t := int(float64(best.PageCount) * 0.20); t > tolerance {
+		tolerance = t
+	}
+	var fuller *store.VariantRow
+	for _, v := range ch.Variants {
+		if v == best || policies[v.SourceID] == "ignore" {
+			continue
+		}
+		if v.PageCount > best.PageCount+tolerance &&
+			(fuller == nil || v.PageCount > fuller.PageCount) {
+			fuller = v
+		}
+	}
+	if fuller != nil {
+		return fuller
 	}
 	return best
 }

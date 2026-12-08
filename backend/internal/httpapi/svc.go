@@ -9,8 +9,10 @@ package httpapi
 import (
 	"context"
 	"fmt"
+	"net/http"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"weebclone/internal/source"
@@ -434,22 +436,128 @@ func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailO
 // must not wall off the whole chapter when another source has it. If every
 // variant fails, the first error wins, so a single-source chapter
 // still surfaces its own source's explanation.
+// errChapterUnavailable is the ONLY error the chapter read path
+// surfaces when every variant failed (silent-merge plan A5): the
+// handler maps it to a clean 502 {"error":"chapter unavailable"}
+// with no source names, hostnames, or internal detail. The full
+// failure chain is logged at WARN server-side.
+var errChapterUnavailable = fmt.Errorf("chapter unavailable")
+
 func (s *Server) readChapterVariants(ctx context.Context, ch *store.ChapterRow) (*chapterReadOut, error) {
 	policies := s.store.GetSeriesPolicy(ch.SeriesID)
+	var chain []string
 	var firstErr error
 	for _, v := range s.engine.OrderedVariants(ch, policies) {
 		out, err := s.readVariant(ctx, v)
 		if err == nil {
+			// A2 pre-flight: with alternatives available, verify
+			// this variant's pages actually load before serving
+			// it — a variant whose Pages() answers but whose CDN
+			// is dead must fall through silently too.
+			if len(ch.Variants) > 1 && !s.probeVariant(ctx, v, out.Pages) {
+				chain = append(chain, fmt.Sprintf("%s: page probe failed", v.ID))
+				continue
+			}
 			return out, nil
 		}
+		chain = append(chain, fmt.Sprintf("%s: %v", v.ID, err))
 		if firstErr == nil {
 			firstErr = err
 		}
 	}
-	if firstErr != nil {
+	if len(chain) > 0 {
+		s.logger.Warn("chapter: all variants failed",
+			"chapter_id", ch.ID, "series_id", ch.SeriesID,
+			"chain", strings.Join(chain, " | "))
+	}
+	if len(ch.Variants) == 1 && firstErr != nil {
+		// Single-variant chapters keep the historical passthrough:
+		// the Reader's "open it there" link-out rides on the
+		// variant's own error (C2 — link-outs survive ONLY here).
 		return nil, firstErr
 	}
-	return nil, fmt.Errorf("no readable variant")
+	return nil, errChapterUnavailable
+}
+
+// probeClient bounds every page probe (A2): 3s per request.
+var probeClient = &http.Client{Timeout: 3 * time.Second}
+
+// probeVariant checks the first, middle and last page URLs of a
+// variant (HEAD, falling back to a 1-byte ranged GET when HEAD is
+// not supported). Two or more failures out of three condemn the
+// variant. Results are cached for 5 minutes in sync_state under
+// entity "variant_probe", so a hot chapter does not re-probe on
+// every read. A single-page chapter probes that page once and
+// needs it to pass.
+func (s *Server) probeVariant(ctx context.Context, v *store.VariantRow, pages []string) bool {
+	if len(pages) == 0 {
+		return false
+	}
+	if s.store.Fresh("variant_probe", v.ID, 5*time.Minute) {
+		return s.store.SyncOK("variant_probe", v.ID)
+	}
+	idx := []int{0, len(pages) / 2, len(pages) - 1}
+	seen := map[int]bool{}
+	var targets []string
+	for _, i := range idx {
+		if !seen[i] {
+			seen[i] = true
+			targets = append(targets, pages[i])
+		}
+	}
+	fails := 0
+	var wg sync.WaitGroup
+	var mu sync.Mutex
+	for _, u := range targets {
+		wg.Add(1)
+		go func(u string) {
+			defer wg.Done()
+			if !probeOne(ctx, u) {
+				mu.Lock()
+				fails++
+				mu.Unlock()
+			}
+		}(u)
+	}
+	wg.Wait()
+	need := 2 // 2-of-3 failures condemn; a lone target must pass
+	if len(targets) == 1 {
+		need = 1
+	}
+	ok := fails < need
+	if ok {
+		s.store.SetSync("variant_probe", v.ID, nil)
+	} else {
+		s.store.SetSync("variant_probe", v.ID, fmt.Errorf("page probe failed (%d/%d)", fails, len(targets)))
+	}
+	return ok
+}
+
+func probeOne(ctx context.Context, u string) bool {
+	req, err := http.NewRequestWithContext(ctx, http.MethodHead, u, nil)
+	if err != nil {
+		return false
+	}
+	resp, err := probeClient.Do(req)
+	if err == nil {
+		resp.Body.Close()
+		if resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented {
+			// HEAD unsupported: fall through to the ranged GET.
+		} else {
+			return resp.StatusCode >= 200 && resp.StatusCode < 400
+		}
+	}
+	req, err = http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
+	if err != nil {
+		return false
+	}
+	req.Header.Set("Range", "bytes=0-0")
+	resp, err = probeClient.Do(req)
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	return resp.StatusCode >= 200 && resp.StatusCode < 400
 }
 
 func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, error) {
@@ -464,6 +572,8 @@ func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, er
 		if ch, cerr := s.store.GetChapter(v.ChapterID); cerr == nil && len(ch.Variants) > 1 {
 			if out2, err2 := s.readChapterVariants(ctx, ch); err2 == nil {
 				return out2, nil
+			} else {
+				return nil, err2
 			}
 		}
 		return nil, err
@@ -482,6 +592,8 @@ func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, er
 			if ch, cerr := s.store.GetChapter(v.ChapterID); cerr == nil && len(ch.Variants) > 1 {
 				if out2, err2 := s.readChapterVariants(ctx, ch); err2 == nil {
 					return out2, nil
+				} else {
+					return nil, err2
 				}
 			}
 			return nil, err
@@ -505,7 +617,16 @@ func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, er
 	}, nil
 }
 
-func (s *Server) readVariant(ctx context.Context, v *store.VariantRow) (*chapterReadOut, error) {
+func (s *Server) readVariant(ctx context.Context, v *store.VariantRow) (out *chapterReadOut, err error) {
+	// A5: a panicking adapter must degrade to "this variant
+	// failed", never crash the read — the fallback chain decides
+	// what the user sees.
+	defer func() {
+		if r := recover(); r != nil {
+			s.logger.Warn("chapter: variant panicked", "variant_id", v.ID, "panic", fmt.Sprint(r))
+			out, err = nil, fmt.Errorf("variant panicked: %v", r)
+		}
+	}()
 	src := source.Get(v.SourceID)
 	if src == nil {
 		return nil, fmt.Errorf("unknown source %s", v.SourceID)
@@ -514,6 +635,11 @@ func (s *Server) readVariant(ctx context.Context, v *store.VariantRow) (*chapter
 	if err != nil {
 		return nil, err
 	}
+	if len(pages) == 0 {
+		// An empty page list is a failed variant, not a chapter
+		// with no pages (A5).
+		return nil, fmt.Errorf("variant returned no pages")
+	}
 	if v.PageCount == 0 && len(pages) > 0 {
 		s.store.SetVariantPageCount(v.ID, len(pages))
 	}
@@ -521,7 +647,7 @@ func (s *Server) readVariant(ctx context.Context, v *store.VariantRow) (*chapter
 	if err != nil {
 		return &chapterReadOut{ID: v.ID, ChapterID: v.ChapterID, Pages: pages, Label: v.Label}, nil
 	}
-	out := &chapterReadOut{
+	out = &chapterReadOut{
 		ID: v.ID, ChapterID: ch.ID, Pages: pages, SeriesID: ch.SeriesID, Label: v.Label,
 	}
 	// neighbors in reading order by sort_key (list order is newest-first):

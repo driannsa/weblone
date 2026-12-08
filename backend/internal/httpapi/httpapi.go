@@ -301,6 +301,12 @@ func (s *Server) Handler() http.Handler {
 				writeErrR(w, r, 404, "chapter not found")
 				return
 			}
+			if errors.Is(err, errChapterUnavailable) {
+				// Silent-merge A5: every variant failed; the
+				// response names nothing internal.
+				writeErrR(w, r, 502, "chapter unavailable")
+				return
+			}
 			if msg := err.Error(); strings.Contains(msg, "http://") || strings.Contains(msg, "https://") {
 				writeErrR(w, r, 502, msg)
 				return
