@@ -856,6 +856,48 @@ details.settings legend {
   min-height: 55vh;
   background: #10141b;
 }
+/* chapter change: a short fade-rise so flowing into the next
+   chapter (buttons or overscroll) feels like a transition,
+   not a cut */
+@keyframes chapter-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.reader,
+.paged {
+  animation: chapter-in 0.28s ease;
+}
+/* end-of-chapter card inside the strip: the buttons live at the
+   end of the chapter, where the reader actually finishes */
+.endcard {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 3rem 1rem 3.5rem;
+  text-align: center;
+}
+.endcard .endlabel {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.05rem;
+  color: #e8e6df;
+}
+.endcard .endnav {
+  display: flex;
+  gap: 0.7rem;
+}
+.endcard .endhint {
+  font-size: 0.72rem;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: #8a8f98;
+}
 .rnav {
   position: sticky;
   bottom: 0;
@@ -1532,6 +1574,14 @@ details.settings legend {
   .reader.zen img.page {
     width: 100vw;
     max-width: none;
+  }
+  /* strip zen chrome is viewport-fixed, above the zen stage —
+     it must stay on screen at the last page, not scroll away
+     with page 1 like an absolutely-positioned bar would */
+  .zen-top.szen,
+  .zen-bottom.szen {
+    position: fixed;
+    z-index: 85;
   }
   .paged.zen {
     position: fixed;
