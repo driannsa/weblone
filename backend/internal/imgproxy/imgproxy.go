@@ -60,6 +60,10 @@ func New(client *http.Client) *Proxy {
 			// MangaPill serves covers and pages from this CDN; it 403s
 			// without a mangapill.com Referer (see fetchAndResize).
 			"cdn.readdetectiveconan.com": true,
+			// MyAnimeList's image CDN: library entries whose series
+			// is missing from our sources fall back to the MAL
+			// cover art (main_picture), which lives here.
+			"cdn.myanimelist.net": true,
 		},
 	}
 }

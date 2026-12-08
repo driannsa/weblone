@@ -26,7 +26,9 @@
           </div>
         </dl>
         <ul v-if="s.tags.length" class="tags" aria-label="Genres">
-          <li v-for="t in shownTags" :key="t">{{ t }}</li>
+          <li v-for="t in shownTags" :key="t">
+            <RouterLink :to="{ path: '/browse', query: { tags: t } }">{{ t }}</RouterLink>
+          </li>
           <li v-if="s.tags.length > tagLimit" class="tagmore">
             <button type="button" class="linkbtn" @click="tagsExpanded = !tagsExpanded" :aria-expanded="tagsExpanded">
               {{ tagsExpanded ? 'Show less' : `+${s.tags.length - tagLimit} more` }}

@@ -89,6 +89,14 @@ export async function syncMal(onStep) {
       continue
     }
     seenMal.add(malId)
+    // Cover fallback: a series our sources don't carry can
+    // have an empty catalog cover; MAL's own art fills it.
+    // A non-empty catalog cover is never overwritten.
+    const rEntry = byMal.get(malId)
+    if (rEntry && !store.library[sid].cover) {
+      const pic = malCover(rEntry)
+      if (pic) store.library[sid].cover = pic
+    }
     const local = localProgress(detail)
     const r = byMal.get(malId)
     if (!r) {
@@ -127,10 +135,17 @@ export async function syncMal(onStep) {
   // MAL -> local library (entries the app has never seen).
   const missing = [...byMal.keys()].filter((id) => !seenMal.has(id))
   const doImport = async (malId, hit) => {
-    if (store.library[hit.series_id]) return
+    const pic = malCover(byMal.get(malId))
+    if (store.library[hit.series_id]) {
+      // Already here: only an empty cover may be filled,
+      // from MAL's art when the catalog has none.
+      const e = store.library[hit.series_id]
+      if (!e.cover && pic) e.cover = pic
+      return
+    }
     store.library[hit.series_id] = {
       title: hit.title,
-      cover: hit.cover,
+      cover: hit.cover || pic,
       tags: [],
       addedAt: Date.now(),
     }
@@ -179,6 +194,13 @@ export async function syncMal(onStep) {
     }
   }
   return report
+}
+
+// malCover is the entry's own MAL cover art (large preferred),
+// used only where the catalog cover is empty.
+function malCover(entry) {
+  const p = entry && entry.node && entry.node.main_picture
+  return (p && (p.large || p.medium)) || ''
 }
 
 // titleSet assembles every title MAL knows for one entry: the main

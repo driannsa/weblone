@@ -186,7 +186,7 @@ const responseCacheCapBytes = 50 << 20
 // and reports whether the handler may proceed.
 func (s *Server) ownerOK(w http.ResponseWriter, r *http.Request) bool {
 	if s.mal != nil && !s.mal.Unlocked(r) {
-		writeErrR(w, r, http.StatusForbidden, "login required: log in with MyAnimeList in the Library")
+		writeErrR(w, r, http.StatusForbidden, "login required: log in with MyAnimeList")
 		return false
 	}
 	return true

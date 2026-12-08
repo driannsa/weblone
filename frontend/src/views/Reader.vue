@@ -111,19 +111,6 @@
     >
       <i :style="{ width: (total ? (loaded / total) * 100 : 0) + '%' }"></i>
     </div>
-    <p v-if="store.readMode === 'strip'" class="pcount" role="status">{{ loaded }} / {{ total }} pages</p>
-    <input
-      v-if="store.readMode === 'strip' && total > 1"
-      class="scrub strip-scrub"
-      type="range"
-      min="0"
-      :max="total - 1"
-      step="1"
-      :value="maxSeen"
-      aria-label="Jump to page"
-      @input="scrubStrip(Number($event.target.value))"
-    />
-
     <!-- paged mode -->
     <div
       v-if="store.readMode === 'paged' && total"
@@ -192,6 +179,23 @@
         width="800"
         decoding="async"
         :ref="(el) => (imgEls[i] = el)"
+      />
+    </div>
+
+    <!-- strip mode: page scrubber + loaded count in a fixed
+         bottom bar, reachable while scrolling the strip -->
+    <div v-if="store.readMode === 'strip'" class="stripbar">
+      <span class="pcount" role="status">{{ loaded }} / {{ total }} pages</span>
+      <input
+        v-if="total > 1"
+        class="scrub"
+        type="range"
+        min="0"
+        :max="total - 1"
+        step="1"
+        :value="maxSeen"
+        aria-label="Jump to page"
+        @input="scrubStrip(Number($event.target.value))"
       />
     </div>
 

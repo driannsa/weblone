@@ -5,58 +5,6 @@
       <h2 id="lib-h">Library</h2>
     </div>
 
-    <div v-if="mal" class="sync">
-      <template v-if="!mal.configured">
-        <div class="sync-id">
-          <span class="sync-kicker">MyAnimeList</span>
-          <span class="sync-dim">Sync isn't configured on the server yet.</span>
-        </div>
-      </template>
-
-      <template v-else-if="!mal.unlocked">
-        <div class="sync-id">
-          <span class="sync-kicker">MyAnimeList</span>
-          <span class="sync-dim">Log in with your MAL account to sync this library across your devices.</span>
-        </div>
-        <div class="sync-actions">
-          <a class="btn" href="/api/mal/login">Log in with MyAnimeList</a>
-        </div>
-      </template>
-
-      <template v-else-if="!mal.linked">
-        <div class="sync-id">
-          <span class="sync-kicker">MyAnimeList</span>
-          <span class="sync-dim">Keep this library in sync with your MAL manga list.</span>
-        </div>
-        <div class="sync-actions">
-          <a class="btn" href="/api/mal/login">Connect MyAnimeList</a>
-        </div>
-      </template>
-
-      <template v-else>
-        <div class="sync-id">
-          <span class="sync-kicker">MyAnimeList</span>
-          <span class="sync-account">{{ mal.account || 'linked' }}</span>
-          <span class="sync-when">{{ syncing ? 'Syncing…' : lastSyncLabel }}</span>
-        </div>
-        <template v-if="syncing">
-          <div class="sync-track"><i></i></div>
-          <p class="sync-step" role="status" aria-live="polite">{{ step || 'Contacting MyAnimeList…' }}</p>
-        </template>
-        <div class="sync-actions">
-          <button class="btn" :disabled="syncing" @click="runSync">Sync now</button>
-          <button class="btn btn-ghost" :disabled="syncing" @click="unlink">Disconnect</button>
-          <button class="btn btn-ghost" :disabled="syncing" @click="logout">Log out</button>
-        </div>
-        <p v-if="parts.length" class="sync-report" role="status" aria-live="polite">
-          <b>{{ parts[0] }}</b><span v-if="parts.length > 1"> · {{ parts.slice(1).join(' · ') }}</span>
-        </p>
-        <p v-if="errLine" class="sync-error">{{ errLine }}</p>
-      </template>
-
-      <p v-if="malError" class="sync-error">{{ malError }}</p>
-    </div>
-
     <template v-if="allIds.length">
       <div class="lib-controls">
         <div class="frow">
@@ -94,8 +42,8 @@
         </div>
       </div>
 
-      <ul v-if="ids.length" class="grid">
-        <SeriesCard v-for="id in ids" :key="id" :s="cardOf(id)" :meta2="caption(id)">
+      <ul v-if="ids.length" class="grid libgrid">
+        <SeriesCard v-for="id in ids" :key="id" :s="cardOf(id)">
           <template #overlay-tr>
             <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`" @click="remove(id)">
               ×
@@ -103,6 +51,9 @@
           </template>
           <template v-if="store.progress[id]" #overlay-bl>
             <RouterLink class="presume" :to="`/chapter/${store.progress[id].chapterId}`">Resume</RouterLink>
+          </template>
+          <template v-if="pill(id)" #overlay-br>
+            <span class="ppill">{{ pill(id) }}</span>
           </template>
         </SeriesCard>
       </ul>
@@ -126,12 +77,10 @@
 
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
 import { store } from '../store.js'
 import StateBlock from '../components/StateBlock.vue'
 import SeriesCard from '../components/SeriesCard.vue'
-import { malStatus, malUnlink, malLogout, libraryAvailability } from '../api.js'
-import { syncMal, reportParts, errorText } from '../mal.js'
+import { libraryAvailability } from '../api.js'
 
 // ---------- library controls (sort / filter / search) ----------
 
@@ -184,8 +133,7 @@ function remove(id) {
 // Chapter data per series from /api/library-availability,
 // cached in localStorage for six hours so reopening the Library
 // doesn't refetch the whole catalog slice. A series missing
-// from the map has unknown availability and falls back to
-// progress-only captions.
+// from the map has unknown availability and shows no pill.
 const AVAIL_KEY = 'wc_lib_avail'
 const AVAIL_TTL = 6 * 60 * 60 * 1000
 
@@ -217,21 +165,22 @@ async function refreshAvail() {
       /* cache is best-effort; the in-memory copy still works */
     }
   } catch {
-    /* availability is decorative; progress-only captions remain */
+    /* availability is decorative; cards simply show no pill */
   }
 }
 
 // ---------- per-card state ----------
 
-// One entry's reading state and caption. With availability, the
+// One entry's reading state and counts. With availability, the
 // local read set and the resume pointer are placed against the
 // catalog's chapter list for exact counts; without it, the
-// caption is the progress label alone, as the old card showed.
+// counts are unknown (unread -1, no total) and the card shows
+// no progress pill — numbers are never fabricated.
 function info(id) {
   const p = store.progress[id]
   const a = avail.value[id]
   if (!a || !a.total) {
-    return { state: p ? 'reading' : 'new', caption: p ? p.label : 'Not started', unread: -1 }
+    return { state: p ? 'reading' : 'new', unread: -1 }
   }
   const chs = [...a.chapters].reverse() // oldest first
   const idxOf = new Map()
@@ -253,17 +202,13 @@ function info(id) {
     furthest = Math.max(furthest, pointsAtRead ? j : j - 1)
   }
   if (furthest < 0) {
-    return { state: 'new', caption: `Not started · ${a.total} chapters`, unread: a.total }
+    return { state: 'new', unread: a.total, read: 0, total: a.total }
   }
   const unread = a.total - 1 - furthest
   if (unread <= 0) {
-    return { state: 'caught', caption: `Caught up · ${a.total} chapters`, unread: 0 }
+    return { state: 'caught', unread: 0, read: furthest + 1, total: a.total }
   }
-  return {
-    state: 'reading',
-    caption: `Read to ${chs[furthest].label} · next ${chs[furthest + 1].label} · ${unread} new of ${a.total}`,
-    unread,
-  }
+  return { state: 'reading', unread, read: furthest + 1, total: a.total }
 }
 
 const infos = computed(() => {
@@ -272,8 +217,14 @@ const infos = computed(() => {
   return out
 })
 
-function caption(id) {
-  return infos.value[id]?.caption || 'Not started'
+// The cover pill: read / available as one glanceable count.
+// Caught up collapses to a check + total; unknown availability
+// shows nothing.
+function pill(id) {
+  const i = infos.value[id]
+  if (!i || i.total == null) return ''
+  if (i.state === 'caught') return `✓ ${i.total}`
+  return `${i.read} / ${i.total}`
 }
 
 // The card takes only what the library entry itself knows —
@@ -313,190 +264,18 @@ const ids = computed(() => {
   return list
 })
 
-// ---------- MAL sync band ----------
-
-const route = useRoute()
-const mal = ref(null)
-const syncing = ref(false)
-const step = ref('')
-const parts = ref([])
-const errLine = ref('')
-const malError = ref('')
-
-function readLastSync() {
-  const raw = localStorage.getItem('wc_mal_last') || ''
-  const n = Number(raw)
-  if (n) return n
-  const parsed = Date.parse(raw)
-  return Number.isNaN(parsed) ? 0 : parsed
-}
-const lastSyncAt = ref(readLastSync())
-
-const lastSyncLabel = computed(() => {
-  if (!lastSyncAt.value) return 'Not synced yet'
-  const d = new Date(lastSyncAt.value)
-  const now = new Date()
-  const time = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
-  const sameDay = d.toDateString() === now.toDateString()
-  const yest = new Date(now)
-  yest.setDate(now.getDate() - 1)
-  if (sameDay) return `Last sync today, ${time}`
-  if (d.toDateString() === yest.toDateString()) return `Last sync yesterday, ${time}`
-  return `Last sync ${d.toLocaleDateString([], { month: 'short', day: 'numeric' })}, ${time}`
-})
-
-async function refreshStatus() {
-  try {
-    mal.value = await malStatus()
-  } catch {
-    mal.value = null
-  }
-}
-
-async function logout() {
-  try {
-    await malLogout()
-  } catch {
-    /* session may already be gone */
-  }
-  parts.value = []
-  errLine.value = ''
-  await refreshStatus()
-}
-
-async function runSync() {
-  if (syncing.value) return
-  syncing.value = true
-  step.value = ''
-  parts.value = []
-  errLine.value = ''
-  malError.value = ''
-  try {
-    const r = await syncMal((t) => {
-      step.value = t
-    })
-    parts.value = reportParts(r)
-    errLine.value = errorText(r)
-    lastSyncAt.value = Date.now()
-    localStorage.setItem('wc_mal_last', String(lastSyncAt.value))
-  } catch (e) {
-    malError.value = `Sync failed: ${e.message}`
-  } finally {
-    syncing.value = false
-    step.value = ''
-  }
-}
-
-async function unlink() {
-  try {
-    await malUnlink()
-    parts.value = []
-    errLine.value = ''
-    await refreshStatus()
-  } catch (e) {
-    malError.value = e.message
-  }
-}
-
-onMounted(async () => {
+onMounted(() => {
   refreshAvail()
-  await refreshStatus()
-  if (route.query.mal === 'error') {
-    malError.value = `MyAnimeList connect failed: ${route.query.reason || 'unknown error'}`
-  } else if (route.query.mal === 'connected' && mal.value?.linked) {
-    runSync()
-  }
 })
 </script>
 
 <style scoped>
-.sync {
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-  padding: 12px 2px 11px;
-  margin-bottom: 1rem;
-}
-.sync-id {
-  display: flex;
-  align-items: baseline;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-.sync-kicker {
-  font-size: 11px;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
-  color: var(--muted);
-}
-.sync-account {
-  font-family: Georgia, 'Times New Roman', Times, serif;
-  font-size: 17px;
-  font-weight: 400;
-  color: var(--text);
-}
-.sync-dim {
-  color: var(--muted);
-  font-size: 13px;
-}
-.sync-when {
-  color: var(--muted);
-  font-size: 13px;
-  margin-left: auto;
-}
-.sync-actions {
-  display: flex;
-  gap: 8px;
-  margin-top: 10px;
-  align-items: center;
-}
-.sync-report {
-  margin-top: 9px;
-  font-size: 13px;
-  color: var(--muted);
-}
-.sync-report b {
-  color: var(--text);
-  font-weight: 600;
-}
-.sync-error {
-  margin-top: 9px;
-  font-size: 13px;
-  color: color-mix(in srgb, #c0562f 72%, var(--text));
-}
-.sync-track {
-  height: 2px;
-  background: var(--line);
-  margin-top: 10px;
-  position: relative;
-  overflow: hidden;
-}
-.sync-track i {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  width: 38%;
-  background: var(--fg);
-  display: block;
-  animation: syncslide 1.15s ease-in-out infinite alternate;
-}
-@keyframes syncslide {
-  from {
-    left: -38%;
-  }
-  to {
-    left: 100%;
-  }
-}
-.sync-step {
-  margin-top: 8px;
-  font-size: 13px;
-  color: var(--muted);
-}
-@media (max-width: 560px) {
-  .sync-when {
-    margin-left: 0;
-    width: 100%;
-  }
+/* Library covers sit dimmer than Home/Browse so the Resume
+   chip and the progress pill — solid ink blocks both — carry
+   contrast against any cover art. Library grid only; the
+   shared card is untouched. */
+.libgrid :deep(.covz img) {
+  filter: brightness(0.84);
 }
 
 /* Library controls: the shared .frow / .seg patterns carry the

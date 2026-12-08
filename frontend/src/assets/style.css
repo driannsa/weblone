@@ -627,11 +627,26 @@ ol.rows a.row:hover {
   background: var(--surface);
   color: var(--muted);
 }
+/* Genre tags are links to Browse (the anchor fills the chip
+   so the whole tag is the target); the chip takes the hover
+   affordance other linked chips use. */
+.tags li a {
+  display: block;
+  margin: -0.3rem -0.75rem;
+  padding: 0.3rem 0.75rem;
+  color: inherit;
+  text-decoration: none;
+}
+.tags li:hover {
+  border-color: var(--fg);
+  color: var(--text);
+}
 .desc {
   max-width: 62ch;
   color: var(--muted);
   font-size: 0.95rem;
   margin-top: 1.1rem;
+  white-space: pre-line;
 }
 .actions {
   display: flex;
@@ -824,6 +839,9 @@ details.settings legend {
   display: grid;
   gap: 0;
   justify-items: center;
+  /* Clear the fixed .stripbar so the last page is never
+     permanently covered by it. */
+  padding-bottom: calc(2.75rem + env(safe-area-inset-bottom));
 }
 .reader img.page {
   display: block;
@@ -2029,30 +2047,101 @@ h3,
   text-transform: uppercase;
   color: var(--faint);
 }
-.themerow {
+/* Rail account row: MAL avatar, name, Logout, Sync and the
+   theme toggle on one line (the MAL band's new home). Labels
+   follow the design rules: 12px uppercase, 0.2em tracking,
+   weight 500, never bold. */
+.acctrow {
   display: flex;
   align-items: center;
   gap: 0.6rem;
-  width: 100%;
   min-height: 2.75rem;
   padding: 0.6rem 0;
+  border-top: 1px solid var(--line);
+}
+.acctava {
+  width: 28px;
+  height: 28px;
+  object-fit: cover;
+  border-radius: 0;
+  flex: none;
+}
+.acctava-init {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--fg);
+  color: var(--bg);
+  font-family: Georgia, 'Times New Roman', Times, serif;
+  font-size: 0.95rem;
+}
+.acctname {
+  font-size: 0.82rem;
+  font-weight: 600;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.acctbtn {
   background: transparent;
   border: 0;
-  border-top: 1px solid var(--line);
+  padding: 0.3rem 0.1rem;
   color: var(--muted);
   font: inherit;
-  font-size: 0.7rem;
+  font-size: 0.75rem;
+  font-weight: 500;
   letter-spacing: 0.2em;
   text-transform: uppercase;
+  text-decoration: none;
+  white-space: nowrap;
   cursor: pointer;
   touch-action: manipulation;
 }
-.themerow:hover {
+.acctbtn:hover {
   color: var(--text);
 }
-.themerow .tic {
+.acctbtn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.accttheme {
+  margin-left: auto;
+  flex: none;
+  background: transparent;
+  border: 0;
+  padding: 0.3rem 0.1rem;
+  color: var(--muted);
   font-size: 1rem;
-  letter-spacing: 0;
+  line-height: 1;
+  cursor: pointer;
+  touch-action: manipulation;
+}
+.accttheme:hover {
+  color: var(--text);
+}
+.acctdim {
+  color: var(--faint);
+  font-size: 0.78rem;
+}
+.acctnote {
+  margin-top: 0.55rem;
+  font-size: 0.8rem;
+  color: var(--muted);
+}
+.acctnote b {
+  color: var(--text);
+  font-weight: 600;
+}
+.accterr {
+  margin-top: 0.55rem;
+  font-size: 0.8rem;
+  color: color-mix(in srgb, #c0562f 72%, var(--text));
+}
+.acctalert {
+  display: flex;
+  align-items: baseline;
+  gap: 0.6rem;
 }
 .logo {
   font-size: 1.02rem;
@@ -2202,21 +2291,78 @@ body {
 
 /* A11y (§2.1): a visible focus ring everywhere, both themes. */
 :focus-visible {
-  outline: 2px solid var(--accent, #b33);
+  outline: 2px solid var(--accent);
   outline-offset: 2px;
   border-radius: 0;
 }
 
-/* Reader page scrubber (§2.6). */
+/* Reader page scrubber (§2.6): fully custom — a 2px hairline
+   track and a square paper thumb in the reader's always-dark
+   palette (#1c222d line, #f9f8f6 ink), no browser-default
+   rendering and no accent colour. */
 .scrub {
   flex: 1 1 8rem;
   max-width: 16rem;
-  accent-color: var(--accent, #b33);
+  -webkit-appearance: none;
+  appearance: none;
+  background: transparent;
+  height: 14px;
+  cursor: pointer;
 }
-.strip-scrub {
-  display: block;
-  margin: 0.25rem auto 0.75rem;
-  width: min(32rem, 90%);
+.scrub::-webkit-slider-runnable-track {
+  height: 2px;
+  background: #1c222d;
+  border-radius: 0;
+}
+.scrub::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 14px;
+  height: 14px;
+  margin-top: -6px;
+  background: #f9f8f6;
+  border: 1px solid #1c222d;
+  border-radius: 0;
+}
+.scrub::-moz-range-track {
+  height: 2px;
+  background: #1c222d;
+  border-radius: 0;
+}
+.scrub::-moz-range-thumb {
+  width: 12px;
+  height: 12px;
+  background: #f9f8f6;
+  border: 1px solid #1c222d;
+  border-radius: 0;
+}
+.scrub:focus-visible {
+  outline: 2px solid #f9f8f6;
+  outline-offset: 2px;
+}
+
+/* Strip mode: the page scrubber and loaded-count live in a
+   slim fixed bottom bar so they stay reachable mid-chapter
+   (the chapter nav is sticky too, and stacks above it). */
+.stripbar {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 28;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.55rem 1.1rem calc(0.55rem + env(safe-area-inset-bottom));
+  background: #08090c;
+  border-top: 1px solid #1c222d;
+}
+.stripbar .pcount {
+  margin: 0;
+  flex: none;
+}
+.stripbar .scrub {
+  max-width: none;
 }
 
 /* Keyboard help overlay (§2.6). */
@@ -2265,7 +2411,7 @@ body {
   margin-top: 0.35rem;
 }
 .stateblock.error .sb-title {
-  color: var(--accent, #b33);
+  color: var(--accent);
 }
 .stateblock .btn {
   margin-top: 0.9rem;
