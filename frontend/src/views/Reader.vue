@@ -168,7 +168,7 @@
     </div>
 
     <!-- long strip mode -->
-    <div v-else-if="store.readMode === 'strip'" class="reader">
+    <div v-else-if="store.readMode === 'strip'" class="reader" :class="{ zen: zenMode }" @click="onStripTap">
       <img
         v-for="(p, i) in ch.pages"
         :key="p"
@@ -180,11 +180,29 @@
         decoding="async"
         :ref="(el) => (imgEls[i] = el)"
       />
+      <Transition name="zfade">
+        <div v-if="zenMode && chromeVisible" class="zen-top">
+          <RouterLink class="zbtn" :to="`/series/${ch.series_id}`" aria-label="Back to series">&larr;</RouterLink>
+          <span class="ztitle">{{ ch.label }}</span>
+          <span class="zcount mono">{{ maxSeen + 1 }} / {{ total }}</span>
+          <button class="zbtn" type="button" @click="exitZen" aria-label="Exit fullscreen">&#215;</button>
+        </div>
+      </Transition>
+      <Transition name="zfade">
+        <nav v-if="zenMode && chromeVisible" class="zen-bottom" aria-label="Chapter navigation">
+          <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
+            >&larr; Prev ch.</RouterLink
+          >
+          <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch.</button>
+          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. &rarr;</RouterLink>
+          <button v-else class="btn btn-sm" disabled>Next ch.</button>
+        </nav>
+      </Transition>
     </div>
 
     <!-- strip mode: page scrubber + loaded count in a fixed
          bottom bar, reachable while scrolling the strip -->
-    <div v-if="store.readMode === 'strip'" class="stripbar">
+    <div v-if="store.readMode === 'strip' && !zenMode" class="stripbar">
       <span class="pcount" role="status">{{ loaded }} / {{ total }} pages</span>
       <input
         v-if="total > 1"
@@ -199,7 +217,7 @@
       />
     </div>
 
-    <button v-if="resumePage > 0 && store.readMode === 'strip'" class="resume-fab" type="button" @click="resumeStrip">
+    <button v-if="resumePage > 0 && store.readMode === 'strip' && !zenMode" class="resume-fab" type="button" @click="resumeStrip">
       Resume · {{ resumePage + 1 }} / {{ total }}
     </button>
 
@@ -284,6 +302,11 @@ function exitZen() {
   clearTimeout(chromeTimer)
   chromeVisible.value = true
   document.body.style.overflow = ''
+}
+function onStripTap() {
+  // In strip zen a tap toggles the chrome, like paged's middle
+  // tap zone; outside zen taps do nothing.
+  if (zenMode.value) toggleChrome()
 }
 
 const modes = [
@@ -516,8 +539,10 @@ async function load() {
         resumePage.value = saved
       }
     }
-    if (store.readMode === 'strip') await initStrip()
-    else if (store.readMode === 'paged') enterZen()
+    if (store.readMode === 'strip') {
+      await initStrip()
+      enterZen()
+    } else if (store.readMode === 'paged') enterZen()
   } catch (e) {
     error.value = true
     // Server-supplied explanations (e.g. a source whose pages are
@@ -579,8 +604,8 @@ watch(
   () => store.readMode,
   (m) => {
     if (m === 'strip' && ch.value) {
-      exitZen()
       initStrip()
+      enterZen()
     } else if (m === 'paged' && ch.value) enterZen()
     else cancelled = true
   },
