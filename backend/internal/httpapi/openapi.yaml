@@ -182,6 +182,15 @@ paths:
         '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/chapter/{id}/page/{n}/alternates:
+    get:
+      summary: Alternate upstream URLs for one chapter page (silent-merge A4 step 1)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+        - { name: n, in: path, required: true, schema: { type: integer, minimum: 0 } }
+      responses:
+        '200': { description: Up to 3 alternate page URLs ({alternates}) }
+        '404': { $ref: '#/components/responses/Error' }
   /api/chapter/{id}:
     get:
       summary: Readable chapter (pages) by variant, chapter, or source-native id
@@ -286,6 +295,45 @@ paths:
         '200': { description: Linked }
         '400': { $ref: '#/components/responses/Error' }
         '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/series/{id}/debug:
+    get:
+      summary: Merge debug info for one series (advanced mode, MAL session required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Debug payload }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/series/{id}/resync:
+    post:
+      summary: Force a re-sync of one series (MAL session required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '202': { description: Re-sync started }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/advanced/overview:
+    get:
+      summary: Advanced overview — candidates, discovery and breaker state (MAL session required)
+      responses:
+        '200': { description: Overview payload }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/discovery/run:
+    post:
+      summary: Run a discovery batch now (MAL session required)
+      responses:
+        '202': { description: Batch started }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/vitals:
+    post:
+      summary: Web-vitals beacon (perf plan P6.2)
+      responses:
+        '204': { description: Recorded }
+  /metrics:
+    get:
+      summary: Prometheus metrics (Bearer WEEB_METRICS_TOKEN; 404 when unset)
+      responses:
+        '200': { description: Prometheus text format }
         '404': { $ref: '#/components/responses/Error' }
   /img:
     get:

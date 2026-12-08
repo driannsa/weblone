@@ -210,11 +210,11 @@ func main() {
 		keep = append(keep, id)
 	}
 	if pruned, err := store.PruneUnregisteredSources(keep); err != nil {
-		log.Printf("prune unregistered sources: %v", err)
+		slog.Error("prune unregistered sources", "err", err)
 	} else if len(pruned) > 0 {
-		log.Printf("pruned unregistered-source data: %v", pruned)
+		slog.Info("pruned unregistered-source data", "pruned", pruned)
 	}
-	log.Printf("weebclone store at %s, sources: %d", dbPath, len(allSources()))
+	slog.Info("weebclone store open", "path", dbPath, "sources", len(allSources()))
 
 	eng := engine()
 	srv := httpapi.New(store, eng, wc, imgHandler, mal.New(st, httpClient, eng))
@@ -224,7 +224,7 @@ func main() {
 	go srv.StartBackgroundJobs(context.Background())
 
 	port := cfg.port
-	log.Print(cfg.summary(disabledSrc))
+	slog.Info(cfg.summary(disabledSrc))
 
 	// Graceful shutdown (§3.3): on SIGINT/SIGTERM, stop accepting
 	// and drain in-flight requests for up to 15s, then close the
@@ -234,19 +234,19 @@ func main() {
 		sigCh := make(chan os.Signal, 1)
 		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
 		<-sigCh
-		log.Print("shutdown signal received, draining (15s)")
+		slog.Info("shutdown signal received, draining (15s)")
 		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 		defer cancel()
 		if err := httpSrv.Shutdown(ctx); err != nil {
-			log.Printf("graceful shutdown: %v", err)
+			slog.Error("graceful shutdown", "err", err)
 		}
 	}()
-	log.Printf("weebclone listening on :%s", port)
+	slog.Info("weebclone listening", "port", port)
 	if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatal(err)
 	}
 	if err := st.Close(); err != nil {
-		log.Printf("close store: %v", err)
+		slog.Error("close store", "err", err)
 	}
 	log.Print("weebclone stopped")
 }

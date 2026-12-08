@@ -73,10 +73,17 @@ curl localhost:8079/api/search?q=naruto
 ```
 
 A restore is only "done" when `/readyz` is 200 and a test
-account's MAL status shows linked after login. Record the measured
-restore time here after each rehearsal: _not yet rehearsed
-against a production snapshot (no backup destination credentials
-configured yet)._
+account's MAL status shows linked after login.
+
+**Rehearsal record:** 2026-12-08, local scratch DB (no
+production data): server ran on the scratch DB (`/readyz`
+ready), `--backup-now` wrote a gzipped snapshot, the snapshot
+was restored to a fresh path, `--migrate-only` passed, and the
+restored server answered `/readyz` (all checks ok), a DB search,
+and `/api/version`. Total wall time ~2 minutes, dominated by
+manual steps. A rehearsal against a *production* snapshot is
+still outstanding — it needs the backup destination credentials
+that are not yet configured.
 
 ## Service objectives and monitoring (§4.3)
 

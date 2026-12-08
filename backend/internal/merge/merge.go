@@ -9,7 +9,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"math"
 	"net/http"
 	"os"
@@ -1085,7 +1085,7 @@ func (e *Engine) maybeRescoreCandidates(ctx context.Context) {
 	e.store.SetSync("rescore", "global", nil)
 	u, a := e.RescoreCandidates(ctx)
 	if u+a > 0 {
-		log.Printf("merge: candidate rescore: %d updated, %d auto-accepted", u, a)
+		slog.Info("merge: candidate rescore", "updated", u, "auto_accepted", a)
 	}
 }
 
@@ -1117,7 +1117,7 @@ func (e *Engine) AutoAcceptStale(ctx context.Context) int {
 		}
 	}
 	if accepted > 0 {
-		log.Printf("merge: silent auto-accept: %d stale candidates merged after grace period", accepted)
+		slog.Info("merge: silent auto-accept after grace period", "accepted", accepted)
 	}
 	return accepted
 }
