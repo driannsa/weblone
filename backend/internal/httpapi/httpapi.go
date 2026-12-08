@@ -553,6 +553,8 @@ func (s *Server) Handler() http.Handler {
 		json.NewEncoder(w).Encode(map[string]any{"ready": ready, "checks": checks})
 	})
 
+	s.registerAdvanced(mux)
+
 	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(w, map[string]string{"version": Version, "commit": Commit, "build_date": BuildDate})
 	})

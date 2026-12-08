@@ -965,6 +965,41 @@ func (s *Store) ListPendingCandidates() ([]*CandidateRow, error) {
 	return out, nil
 }
 
+// ListCandidates returns the most recent candidates in any
+// state (the advanced overview's decision log, silent-merge D5).
+func (s *Store) ListCandidates(limit int) ([]*CandidateRow, error) {
+	rows, err := s.db.Query(`SELECT id, source_series_a, source_series_b, score,
+		COALESCE(breakdown,''), state, created_at FROM match_candidates
+		ORDER BY created_at DESC LIMIT ?`, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []*CandidateRow
+	for rows.Next() {
+		var c CandidateRow
+		if err := rows.Scan(&c.ID, &c.A, &c.B, &c.Score, &c.Breakdown, &c.State, &c.CreatedAt); err != nil {
+			return nil, err
+		}
+		cc := c
+		out = append(out, &cc)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	for _, c := range out {
+		c.ASeries, _ = s.GetSourceSeries(c.A)
+		c.BSeries, _ = s.GetSourceSeries(c.B)
+		if c.ASeries != nil {
+			c.ACanonical = c.ASeries.SeriesID
+		}
+		if c.BSeries != nil {
+			c.BCanonical = c.BSeries.SeriesID
+		}
+	}
+	return out, nil
+}
+
 // UpdateCandidateScore refreshes a pending candidate's score and
 // breakdown (the merge engine's chapter-evidence second pass,
 // silent-merge plan B2). Only pending rows are touched.
@@ -1080,4 +1115,18 @@ func (s *Store) VariantHealthFor(ids []string) map[string]VariantHealth {
 		}
 	}
 	return out
+}
+
+// ---------- cover dHash cache (silent-merge plan B4) ----------
+
+// CoverHash returns the cached dHash for a cover URL key, if any.
+func (s *Store) CoverHash(urlKey string) (uint64, bool) {
+	var h int64
+	err := s.db.QueryRow(`SELECT dhash FROM cover_hashes WHERE url_hash=?`, urlKey).Scan(&h)
+	return uint64(h), err == nil
+}
+
+// SetCoverHash caches a cover's dHash.
+func (s *Store) SetCoverHash(urlKey string, h uint64) {
+	s.db.Exec(`INSERT OR REPLACE INTO cover_hashes(url_hash, dhash) VALUES (?,?)`, urlKey, int64(h))
 }

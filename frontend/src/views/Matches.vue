@@ -6,6 +6,9 @@
     </div>
     <p class="hint">These source copies scored as likely the same series but not enough to merge automatically. Your decision is remembered — you will not be asked again.</p>
 
+    <p class="dim">Duplicate review — advanced mode only.
+      <button class="btn btn-ghost btn-sm" type="button" @click="runDiscovery">Run discovery now</button>
+    </p>
     <p v-if="loading" class="status" role="status">Checking…</p>
     <p v-else-if="error" class="error" role="alert">Could not load match candidates.</p>
     <p v-else-if="!items.length" class="status" role="status">No pending matches. The catalog is consistent.</p>
@@ -41,7 +44,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
-import { pendingMatches, acceptMatch, rejectMatch, px } from '../api.js'
+import { pendingMatches, acceptMatch, rejectMatch, px, runDiscoveryNow } from '../api.js'
 
 const items = ref([])
 const loading = ref(true)
@@ -61,6 +64,11 @@ async function decide(m, accept) {
     else await rejectMatch(m.id)
     items.value = items.value.filter(x => x.id !== m.id)
   } catch { /* leave the card in place on failure */ }
+}
+
+async function runDiscovery() {
+  try { await runDiscoveryNow() } catch { /* ignore */ }
+  setTimeout(load, 1500)
 }
 
 onMounted(load)

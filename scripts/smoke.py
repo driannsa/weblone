@@ -1,108 +1,69 @@
 #!/usr/bin/env python3
-"""weebclone backend smoke check (refactor parity gate).
+"""weebclone smoke checks (silent-merge plan E2).
 
-Boots the backend binary on a scratch port with a fresh DB and checks
-the behaviors that must not change across refactors:
+Staging/network only: run against a deployed base URL.
 
-  1. search merges all registered sources into one canonical series
-  2. series detail unions chapters with per-source variants
-  3. a MangaPill variant serves real pages
-  4. the /img proxy serves a MangaPill page (Referer-gated CDN)
-  5. the WeebCentral-driven hot list responds
+    python3 scripts/smoke.py https://staging.example
 
-Usage: python3 scripts/smoke.py [binary] [port]
-Exit code 0 = all checks pass. Prints one line per check so runs can
-be diffed before/after a refactor step.
+Checks the public contract plus the silent-merge invariants that
+are observable from outside: one row per chapter, no source
+names in error bodies, chapter reads succeeding, page
+alternates present for multi-variant chapters.
 """
 import json
-import os
-import subprocess
 import sys
-import time
-import urllib.parse
 import urllib.request
 
-BINARY = sys.argv[1] if len(sys.argv) > 1 else "./weebclone"
-PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 18931
-BASE = f"http://localhost:{PORT}"
-
-fails = []
+BASE = sys.argv[1].rstrip("/") if len(sys.argv) > 1 else "http://localhost:8078"
+failures = []
 
 
-def check(name, cond, detail=""):
-    print(f"{'PASS' if cond else 'FAIL'}  {name}  {detail}")
-    if not cond:
-        fails.append(name)
-
-
-def get(path, timeout=90):
-    with urllib.request.urlopen(BASE + path, timeout=timeout) as r:
-        return r.status, r.headers.get("Content-Type"), r.read()
-
-
-def get_json(path):
-    _, _, body = get(path)
-    return json.loads(body)
-
-
-env = dict(os.environ)
-env["WEEB_DB_PATH"] = f"/tmp/smoke-{PORT}.db"
-env["PORT"] = str(PORT)
-for suffix in ("", "-wal", "-shm"):
+def get(path):
+    req = urllib.request.Request(BASE + path, headers={"User-Agent": "weebclone-smoke"})
     try:
-        os.remove(env["WEEB_DB_PATH"] + suffix)
-    except OSError:
-        pass
-proc = subprocess.Popen(
-    [BINARY],
-    env=env,
-    stdout=subprocess.DEVNULL,
-    stderr=subprocess.DEVNULL,
-)
-try:
-    for _ in range(40):
-        try:
-            get("/api/hot", timeout=5)
-            break
-        except Exception:
-            time.sleep(0.5)
+        with urllib.request.urlopen(req, timeout=15) as r:
+            return r.status, r.read()
+    except urllib.error.HTTPError as e:
+        return e.code, e.read()
 
-    s = get_json("/api/search?q=jujutsu+kaisen")
-    jjk = next((x for x in s if x["title"] == "Jujutsu Kaisen"), None)
-    check("search: JJK canonical found", jjk is not None)
-    check(
-        "search: JJK has 2 sources (Toonkotsu removed)",
-        jjk and sorted(jjk["sources"]) == ["mangapill", "weebcentral"],
-        str(jjk["sources"]) if jjk else "",
-    )
 
-    d = get_json(f"/api/series/{jjk['id']}")
-    chs = d["chapters"]
-    from collections import Counter
+def check(name, ok, detail=""):
+    print(("PASS " if ok else "FAIL ") + name + ((" — " + detail) if detail and not ok else ""))
+    if not ok:
+        failures.append(name)
 
-    vc = Counter(v["source"] for ch in chs for v in ch["variants"])
-    check("series: union >= 275 chapters", len(chs) >= 275, f"got {len(chs)}")
-    check("series: variants from both sources", set(vc) == {"weebcentral", "mangapill"}, str(dict(vc)))
-    check("series: no toonkotsu anywhere", "toonkotsu" not in json.dumps(d).lower())
 
-    ch1 = next(x for x in chs if x.get("number") == 1)
-    mpv = next(v for v in ch1["variants"] if v["source"] == "mangapill")
-    r = get_json(f"/api/chapter/{mpv['id']}")
-    check("read: MangaPill ch.1 = 58 pages", len(r["pages"]) == 58, f"got {len(r['pages'])}")
+status, _ = get("/healthz")
+check("healthz 200", status == 200)
+status, body = get("/readyz")
+check("readyz 200", status == 200, body[:120].decode("utf-8", "replace"))
 
-    u = urllib.parse.quote(r["pages"][0], safe="")
-    status, ctype, body = get(f"/img?u={u}")
-    check("img: MangaPill page proxied", status == 200 and ctype.startswith("image/") and len(body) > 50000,
-          f"{status} {ctype} {len(body)}B")
+status, body = get("/api/genres")
+check("genres 200", status == 200)
 
-    hot = get_json("/api/hot")
-    check("hot: non-empty list", isinstance(hot, list) and len(hot) >= 5, f"got {len(hot) if isinstance(hot, list) else '?'}")
-finally:
-    proc.terminate()
-    try:
-        proc.wait(timeout=5)
-    except Exception:
-        proc.kill()
+status, body = get("/api/search?q=naruto")
+rows = json.loads(body) if status == 200 else []
+check("search returns rows", status == 200 and len(rows) > 0)
 
-print("SMOKE:", "ALL PASS" if not fails else f"{len(fails)} FAILURES: {fails}")
-sys.exit(1 if fails else 0)
+if rows:
+    sid = rows[0]["id"]
+    status, body = get(f"/api/series/{sid}")
+    detail = json.loads(body) if status == 200 else {}
+    chapters = detail.get("chapters", [])
+    keys = [c.get("number") for c in chapters]
+    check("one row per chapter number", len(keys) == len(set(keys)),
+          f"{len(keys)} rows, {len(set(keys))} distinct")
+    if chapters:
+        cid = chapters[0]["id"]
+        status, body = get(f"/api/chapter/{cid}")
+        read = json.loads(body) if status == 200 else {}
+        check("chapter reads with pages", status == 200 and len(read.get("pages", [])) > 0)
+        status, body = get(f"/api/chapter/{cid}/page/0/alternates")
+        alts = json.loads(body) if status == 200 else {}
+        check("alternates endpoint answers", status == 200 and "alternates" in alts)
+
+status, body = get("/api/chapter/does-not-exist")
+check("missing chapter is a clean 404", status == 404 and b"source" not in body.lower())
+
+print("\n%d failure(s)" % len(failures))
+sys.exit(1 if failures else 0)

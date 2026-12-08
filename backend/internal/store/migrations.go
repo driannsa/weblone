@@ -39,6 +39,7 @@ var migrations = []migration{
 	{2, "foreign_keys", migrateForeignKeys},
 	{3, "perf_indexes", migratePerfIndexes},
 	{4, "variant_health", migrateVariantHealth},
+	{5, "cover_hashes", migrateCoverHashes},
 }
 
 func runMigrations(db *sql.DB) error {
@@ -323,5 +324,14 @@ func migrateVariantHealth(db *sql.DB) error {
 		consecutive_failures INTEGER NOT NULL DEFAULT 0,
 		last_failure_at INTEGER NOT NULL DEFAULT 0,
 		last_success_at INTEGER NOT NULL DEFAULT 0)`)
+	return err
+}
+
+// migrateCoverHashes (silent-merge plan B4) creates the dHash
+// cache for cover images used by the candidate rescore pass.
+func migrateCoverHashes(db *sql.DB) error {
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS cover_hashes (
+		url_hash TEXT PRIMARY KEY,
+		dhash INTEGER NOT NULL)`)
 	return err
 }
