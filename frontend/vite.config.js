@@ -26,6 +26,7 @@ export default defineConfig({
       workbox: {
         globPatterns: ['**/*.{js,css,html,png,webp,woff2}'],
         navigateFallback: '/index.html',
+        navigateFallbackDenylist: [/^\/api\//, /^\/img(\?|$)/, /^\/metrics$/],
         runtimeCaching: [
           { urlPattern: /\/api\//, handler: 'NetworkOnly' },
           { urlPattern: /\/img(\?|$)/, handler: 'NetworkOnly' },
