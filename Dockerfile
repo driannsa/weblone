@@ -9,7 +9,7 @@ RUN bun run build
 
 # Stage 2: build the Go backend
 # (go.mod requires Go >= 1.26 — the modernc.org/sqlite dependency floor)
-FROM golang:1.26 AS backend
+FROM golang:1.27 AS backend
 WORKDIR /build
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
