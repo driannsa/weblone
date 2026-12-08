@@ -17,6 +17,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"weebclone/internal/merge"
 	"weebclone/internal/source"
@@ -32,9 +33,9 @@ type scenSource struct {
 	pages func(chapterID string) ([]string, error)
 }
 
-func (s *scenSource) ID() string       { return s.id }
-func (s *scenSource) Name() string     { return "Scen " + s.id }
-func (s *scenSource) Priority() int    { return s.prio }
+func (s *scenSource) ID() string    { return s.id }
+func (s *scenSource) Name() string  { return "Scen " + s.id }
+func (s *scenSource) Priority() int { return s.prio }
 func (s *scenSource) Search(ctx context.Context, q string) ([]source.Series, error) {
 	return nil, nil
 }
@@ -330,4 +331,22 @@ func variantSource(t *testing.T, srv *Server, ch *chapterOut) string {
 	}
 	t.Fatalf("chosen variant %q not in variants", ch.ChosenVariantID)
 	return ""
+}
+
+// E1.17b — B1: a search/browse appearance kicks background
+// counterpart discovery for the series (bounded at 2 per
+// request); the sync lands without any detail view.
+func TestDiscoveryKickOnAppearance(t *testing.T) {
+	ps := pageServer(t)
+	defer ps.Close()
+	srv, cid := scenSetup(t, ps.URL, []float64{1}, nil)
+	srv.kickDiscovery([]string{cid, cid, cid})
+	deadline := time.Now().Add(3 * time.Second)
+	for time.Now().Before(deadline) {
+		if _, ok := srv.store.SyncFetchedAt("series", cid); ok {
+			return
+		}
+		time.Sleep(25 * time.Millisecond)
+	}
+	t.Fatal("background sync never landed after kickDiscovery")
 }
