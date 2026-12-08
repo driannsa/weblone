@@ -1,0 +1,418 @@
+openapi: 3.1.0
+info:
+  title: WeebClone API
+  version: 0.1.0
+  description: >
+    Merged manga catalog API. WeebCentral is the base source; other
+    sources fill gaps; duplicate chapters are resolved by per-series
+    policy and per-chapter user choice. Catalog reads are public;
+    curation routes require a MyAnimeList session cookie.
+servers:
+  - url: /
+paths:
+  /healthz:
+    get:
+      summary: Liveness probe
+      responses:
+        '200': { description: Process is up }
+  /readyz:
+    get:
+      summary: Readiness probe (store ping, sources registered and seeded)
+      responses:
+        '200': { description: Ready }
+        '503': { description: Not ready; body names the failing checks }
+  /api/version:
+    get:
+      summary: Build version info
+      responses:
+        '200':
+          description: Version, commit and build date
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/Version' }
+  /api/hot:
+    get:
+      summary: Hot series list from the base source
+      parameters:
+        - name: sort
+          in: query
+          schema: { type: string, enum: [weekly_views, monthly_views, total_views], default: weekly_views }
+      responses:
+        '200':
+          description: Series list
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ListItem' } }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/latest/{page}:
+    get:
+      summary: Latest chapter updates
+      parameters:
+        - name: page
+          in: path
+          required: true
+          schema: { type: integer, minimum: 1 }
+      responses:
+        '200':
+          description: Updates
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/Update' } }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/search:
+    get:
+      summary: Search the catalog (DB first, live source search on a miss)
+      parameters:
+        - name: q
+          in: query
+          required: true
+          schema: { type: string, maxLength: 200 }
+      responses:
+        '200':
+          description: Matching series
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/ListItem' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/genres:
+    get:
+      summary: Filter vocabularies for browse (genres, sorts, statuses, types)
+      responses:
+        '200': { description: Vocabulary lists }
+  /api/browse:
+    get:
+      summary: Browse with the base source's filters, merged identities
+      parameters:
+        - name: text
+          in: query
+          schema: { type: string, maxLength: 200 }
+        - name: tag
+          in: query
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+        - name: extag
+          in: query
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+        - name: status
+          in: query
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+        - name: type
+          in: query
+          schema: { type: array, items: { type: string } }
+          style: form
+          explode: true
+        - name: sort
+          in: query
+          schema: { type: string, enum: [Best Match, Alphabet, Popularity, Subscribers, Latest Updates, Recently Added] }
+        - name: order
+          in: query
+          schema: { type: string, enum: [Ascending, Descending] }
+        - name: official
+          in: query
+          schema: { type: string }
+        - name: anime
+          in: query
+          schema: { type: string }
+        - name: adult
+          in: query
+          schema: { type: string }
+      responses:
+        '200':
+          description: Browse results
+          content:
+            application/json:
+              schema: { type: array, items: { $ref: '#/components/schemas/BrowseItem' } }
+        '400': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/series/{id}:
+    get:
+      summary: Series detail with merged chapter list
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Series detail
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/SeriesDetail' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/chapter/{id}:
+    get:
+      summary: Readable chapter (pages) by variant, chapter, or source-native id
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+      responses:
+        '200':
+          description: Chapter pages
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChapterRead' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/resolve:
+    get:
+      summary: Resolve a source-native series id to its canonical id
+      parameters:
+        - { name: source, in: query, required: true, schema: { type: string } }
+        - { name: id, in: query, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Canonical id }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/matches/pending:
+    get:
+      summary: Pending merge candidates (MAL session required)
+      responses:
+        '200': { description: Candidate list }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/matches/{id}/accept:
+    post:
+      summary: Accept a merge candidate (MAL session required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Accepted }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/matches/{id}/reject:
+    post:
+      summary: Reject a merge candidate (MAL session required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      responses:
+        '200': { description: Rejected }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/series/{id}/source-policy:
+    put:
+      summary: Set a per-series source policy (MAL session required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, mode]
+              properties:
+                source: { type: string }
+                mode: { type: string, enum: [prefer, fill, ignore] }
+      responses:
+        '200': { description: Policy saved }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /api/chapters/{id}/choice:
+    put:
+      summary: Choose which variant of a chapter to read (MAL session required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                variant_id: { type: string }
+      responses:
+        '200': { description: Choice saved }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/series/{id}/link:
+    post:
+      summary: Manually link a source series to a canonical series (MAL session required)
+      parameters:
+        - { name: id, in: path, required: true, schema: { type: string } }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [source, source_series_id]
+              properties:
+                source: { type: string }
+                source_series_id: { type: string }
+      responses:
+        '200': { description: Linked }
+        '400': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+  /img:
+    get:
+      summary: Image proxy (allowlisted upstream hosts only)
+      parameters:
+        - { name: u, in: query, required: true, schema: { type: string, format: uri } }
+        - { name: w, in: query, schema: { type: integer, minimum: 1, maximum: 1600 } }
+      responses:
+        '200': { description: The image }
+        '400': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+        '503': { description: Proxy saturated; retry after the Retry-After interval }
+  /api/mal/status:
+    get:
+      summary: MAL configuration and session/link status
+      responses:
+        '200': { description: Status object }
+  /api/mal/login:
+    get:
+      summary: Start the MAL OAuth flow (redirect)
+      responses:
+        '302': { description: Redirect to MyAnimeList }
+        '501': { description: MAL not configured on this server }
+  /api/mal/callback:
+    get:
+      summary: MAL OAuth callback (redirect to the library)
+      responses:
+        '302': { description: Redirect to /library with the outcome }
+  /api/mal/logout:
+    post:
+      summary: Clear the session cookie (the MAL link stays)
+      responses:
+        '200': { description: Logged out }
+  /api/mal/unlink:
+    post:
+      summary: Delete the session account's stored MAL tokens (session required)
+      responses:
+        '200': { description: Unlinked }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/mal/list:
+    get:
+      summary: The session account's MAL manga list (session required)
+      responses:
+        '200': { description: List entries }
+        '401': { $ref: '#/components/responses/Error' }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/mal/update:
+    post:
+      summary: Update one entry on the session account's MAL list (session required)
+      responses:
+        '200': { description: Updated entry }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/mal/resolve:
+    post:
+      summary: Resolve MAL ids to canonical series (session required)
+      responses:
+        '200': { description: Resolution map }
+        '403': { $ref: '#/components/responses/Error' }
+  /api/mal/resolve-titles:
+    post:
+      summary: Resolve MAL entries by title set (session required)
+      responses:
+        '200': { description: Resolution map }
+        '403': { $ref: '#/components/responses/Error' }
+components:
+  responses:
+    Error:
+      description: Error in the stable shape
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/Error' }
+  schemas:
+    Error:
+      type: object
+      required: [error, request_id]
+      properties:
+        error: { type: string }
+        request_id: { type: string }
+    Version:
+      type: object
+      properties:
+        version: { type: string }
+        commit: { type: string }
+        build_date: { type: string }
+    ListItem:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        title: { type: string }
+        cover: { type: string }
+        sources: { type: array, items: { type: string } }
+        matched_alias: { type: string }
+    BrowseItem:
+      type: object
+      properties:
+        id: { type: string }
+        title: { type: string }
+        cover: { type: string }
+        kind: { type: string }
+        year: { type: string }
+        status: { type: string }
+        author: { type: string }
+        tags: { type: array, items: { type: string } }
+        sources: { type: array, items: { type: string } }
+    Update:
+      type: object
+      properties:
+        series_id: { type: string }
+        series_slug: { type: string }
+        series_title: { type: string }
+        cover: { type: string }
+        chapter_id: { type: string }
+        source: { type: string }
+    Variant:
+      type: object
+      properties:
+        id: { type: string }
+        source: { type: string }
+        source_name: { type: string }
+        label: { type: string }
+        page_count: { type: integer }
+    ChapterRef:
+      type: object
+      properties:
+        id: { type: string }
+        label: { type: string }
+        number: { type: number }
+        origin: { type: string, enum: [primary, fill] }
+        chosen_variant_id: { type: string }
+        variants: { type: array, items: { $ref: '#/components/schemas/Variant' } }
+    SeriesDetail:
+      type: object
+      properties:
+        id: { type: string }
+        slug: { type: string }
+        title: { type: string }
+        cover: { type: string }
+        description: { type: string }
+        author: { type: string }
+        tags: { type: array, items: { type: string } }
+        aliases: { type: array, items: { type: string } }
+        anilist_id: { type: integer }
+        mal_id: { type: integer }
+        sources:
+          type: array
+          items:
+            type: object
+            properties:
+              source: { type: string }
+              name: { type: string }
+              source_series_id: { type: string }
+              chapter_count: { type: integer }
+              policy: { type: string, enum: [prefer, fill, ignore] }
+        chapters: { type: array, items: { $ref: '#/components/schemas/ChapterRef' } }
+    ChapterRead:
+      type: object
+      properties:
+        id: { type: string }
+        chapter_id: { type: string }
+        pages: { type: array, items: { type: string } }
+        series_id: { type: string }
+        prev_id: { type: string }
+        next_id: { type: string }
+        label: { type: string }
+        variants: { type: array, items: { $ref: '#/components/schemas/Variant' } }

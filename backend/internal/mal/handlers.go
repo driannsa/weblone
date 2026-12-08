@@ -3,6 +3,7 @@ package mal
 import (
 	"encoding/json"
 	"fmt"
+	"log"
 	"net/http"
 	"net/url"
 	"time"
@@ -22,9 +23,10 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 
 // Register mounts the MAL routes on the app mux. Login and
 // callback are open (they ARE the login); everything else sits
-// behind the owner session, because the linked account is the
-// site owner's personal MAL: a random visitor must not be able
-// to read it, sync to it, or unlink it.
+// behind the caller's own MAL session. Links are per-account:
+// each visitor links and syncs only their own MyAnimeList
+// account, and gated routes act on the session account's link
+// only — never on anyone else's.
 func (c *Client) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /api/mal/status", c.handleStatus)
 	mux.HandleFunc("GET /api/mal/login", c.handleLogin)
@@ -93,7 +95,7 @@ func (c *Client) handleLogin(w http.ResponseWriter, r *http.Request) {
 		"code_challenge":        {p.verifier}, // MAL: plain method, challenge == verifier
 		"code_challenge_method": {"plain"},
 		"state":                 {p.state},
-		"redirect_uri":          {redirectURI(r)},
+		"redirect_uri":          {c.redirectURI(r)},
 	}
 	http.Redirect(w, r, authorizeURL+"?"+q.Encode(), http.StatusFound)
 }
@@ -119,11 +121,15 @@ func (c *Client) handleCallback(w http.ResponseWriter, r *http.Request) {
 		"grant_type":    {"authorization_code"},
 		"code":          {q.Get("code")},
 		"code_verifier": {p.verifier},
-		"redirect_uri":  {redirectURI(r)},
+		"redirect_uri":  {c.redirectURI(r)},
 	}
 	t, err := c.tokenRequest(r.Context(), form)
 	if err != nil {
-		fail(err.Error())
+		// Log the exact MAL error body server-side (plan §0.2):
+		// the redirect reason stays generic so internals do not
+		// leak into a URL the browser history keeps.
+		log.Printf("mal callback: token exchange failed: %v", err)
+		fail("MyAnimeList rejected the login, try again")
 		return
 	}
 	// Links are per-account: this login stores its tokens under

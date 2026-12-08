@@ -23,10 +23,16 @@ import (
 	"golang.org/x/sync/singleflight"
 )
 
+var errSaturated = fmt.Errorf("image proxy saturated")
+
 type Proxy struct {
 	client *http.Client
 	cache  *lruCache
 	flight singleflight.Group
+	// sem caps in-flight upstream fetches (§1.3), separate from
+	// singleflight: singleflight dedupes identical URLs, this
+	// bounds total upstream load.
+	sem chan struct{}
 
 	hostsMu sync.RWMutex
 	hosts   map[string]bool
@@ -36,6 +42,7 @@ func New(client *http.Client) *Proxy {
 	return &Proxy{
 		client: client,
 		cache:  newLRU(96 << 20), // 96MB
+		sem:    make(chan struct{}, 16),
 		hosts: map[string]bool{
 			"temp.compsci88.com":      true,
 			"hot.planeptune.us":       true,
@@ -163,6 +170,12 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 		if body, ctype, ok := p.cache.get(key); ok {
 			return [2]any{body, ctype}, nil
 		}
+		select {
+		case p.sem <- struct{}{}:
+			defer func() { <-p.sem }()
+		default:
+			return nil, errSaturated
+		}
 		body, ctype, err := p.fetchAndResize(raw, width)
 		if err != nil {
 			return nil, err
@@ -170,6 +183,11 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 		p.cache.add(key, body, ctype)
 		return [2]any{body, ctype}, nil
 	})
+	if err == errSaturated {
+		w.Header().Set("Retry-After", "1")
+		writeErr(w, 503, "image proxy busy, retry")
+		return
+	}
 	if err != nil {
 		writeErr(w, 502, "image proxy failed")
 		return

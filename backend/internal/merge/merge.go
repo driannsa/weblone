@@ -174,7 +174,6 @@ const (
 	ttlSeriesDetail = 24 * time.Hour
 	ttlCounterpart  = 7 * 24 * time.Hour
 	ttlBridge       = 30 * 24 * time.Hour
-	ttlChapterList  = 6 * time.Hour
 )
 
 // ingestSeries records a source series and resolves its canonical series:

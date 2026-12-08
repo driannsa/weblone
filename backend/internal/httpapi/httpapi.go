@@ -5,18 +5,31 @@ package httpapi
 
 import (
 	"context"
+	_ "embed"
 	"encoding/json"
+	"errors"
+	"log/slog"
 	"net/http"
 	"os"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"weebclone/internal/mal"
 	"weebclone/internal/merge"
+	"weebclone/internal/ratelimit"
 	"weebclone/internal/source"
 	"weebclone/internal/sources/weebcentral"
 	"weebclone/internal/store"
+)
+
+// Build info, set by main from its -ldflags variables and served
+// at /api/version (plan §4.1).
+var (
+	Version   = "dev"
+	Commit    = ""
+	BuildDate = ""
 )
 
 // Server carries the HTTP layer's dependencies.
@@ -26,10 +39,40 @@ type Server struct {
 	wc     *weebcentral.Source
 	img    http.HandlerFunc
 	mal    *mal.Client
+
+	logger  *slog.Logger
+	origins []string
+	metrics *metricsRegistry
+
+	limRead  *ratelimit.Limiter
+	limWrite *ratelimit.Limiter
+	limImg   *ratelimit.Limiter
+	// limSource caps outbound upstream calls per source (§1.3):
+	// 10 req/s sustained, burst 20.
+	limSource *ratelimit.Limiter
 }
 
 func New(st *store.Store, engine *merge.Engine, wc *weebcentral.Source, img http.HandlerFunc, malClient *mal.Client) *Server {
-	return &Server{store: st, engine: engine, wc: wc, img: img, mal: malClient}
+	return &Server{
+		store:     st,
+		engine:    engine,
+		wc:        wc,
+		img:       img,
+		mal:       malClient,
+		logger:    slog.Default(),
+		origins:   allowedOrigins(),
+		metrics:   newMetrics(),
+		limRead:   ratelimit.New(envInt("WEEB_RATE_READ_PER_MIN", 120), 40),
+		limWrite:  ratelimit.New(envInt("WEEB_RATE_WRITE_PER_MIN", 30), 10),
+		limImg:    ratelimit.New(envInt("WEEB_RATE_IMG_PER_MIN", 300), 100),
+		limSource: ratelimit.New(600, 20),
+	}
+}
+
+// upstreamAllow gates one outbound call to a source adapter.
+func (s *Server) upstreamAllow(sourceID string) bool {
+	ok, _ := s.limSource.Allow("src:" + sourceID)
+	return ok
 }
 
 func writeJSON(w http.ResponseWriter, v any) {
@@ -38,10 +81,12 @@ func writeJSON(w http.ResponseWriter, v any) {
 	json.NewEncoder(w).Encode(v)
 }
 
-func writeErr(w http.ResponseWriter, code int, msg string) {
+// writeErrR writes the stable error shape (plan §1.4):
+// {"error": string, "request_id": string}.
+func writeErrR(w http.ResponseWriter, r *http.Request, code int, msg string) {
 	w.Header().Set("Content-Type", "application/json; charset=utf-8")
 	w.WriteHeader(code)
-	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+	json.NewEncoder(w).Encode(map[string]string{"error": msg, "request_id": RequestID(r)})
 }
 
 // apiCache: short-TTL cache for upstream scrapes so restarts and
@@ -53,17 +98,49 @@ type apiCacheEntry struct {
 
 var apiCache = struct {
 	sync.RWMutex
-	m map[string]apiCacheEntry
-}{m: make(map[string]apiCacheEntry)}
+	m         map[string]apiCacheEntry
+	refreshin map[string]bool
+}{m: make(map[string]apiCacheEntry), refreshin: map[string]bool{}}
 
-func cachedJSON(key string, ttl time.Duration, fetch func() (any, error)) ([]byte, error) {
+// cachedJSON serves the cached payload when fresh. When the entry
+// is stale but younger than 2×TTL it serves the stale payload
+// immediately and refreshes in the background
+// (stale-while-revalidate, plan §2.3), so a repeat visitor never
+// waits on an upstream scrape.
+func (s *Server) cachedJSON(key string, ttl time.Duration, fetch func() (any, error)) ([]byte, error) {
+	now := time.Now()
 	apiCache.RLock()
-	if e, ok := apiCache.m[key]; ok && time.Now().Before(e.exp) {
-		apiCache.RUnlock()
+	e, ok := apiCache.m[key]
+	apiCache.RUnlock()
+	if ok && now.Before(e.exp) {
+		s.metrics.cache(true)
 		return e.data, nil
 	}
-	apiCache.RUnlock()
-
+	if ok && now.Before(e.exp.Add(ttl)) {
+		s.metrics.cache(true)
+		apiCache.Lock()
+		if !apiCache.refreshin[key] {
+			apiCache.refreshin[key] = true
+			go func() {
+				defer func() {
+					apiCache.Lock()
+					delete(apiCache.refreshin, key)
+					apiCache.Unlock()
+				}()
+				if v, err := fetch(); err == nil {
+					if data, err := json.Marshal(v); err == nil {
+						apiCache.Lock()
+						apiCache.m[key] = apiCacheEntry{data: data, exp: time.Now().Add(ttl)}
+						apiCache.Unlock()
+					}
+				}
+			}()
+		} else {
+			apiCache.Unlock()
+		}
+		return e.data, nil
+	}
+	s.metrics.cache(false)
 	v, err := fetch()
 	if err != nil {
 		return nil, err
@@ -73,7 +150,7 @@ func cachedJSON(key string, ttl time.Duration, fetch func() (any, error)) ([]byt
 		return nil, err
 	}
 	apiCache.Lock()
-	apiCache.m[key] = apiCacheEntry{data: data, exp: time.Now().Add(ttl)}
+	apiCache.m[key] = apiCacheEntry{data: data, exp: now.Add(ttl)}
 	apiCache.Unlock()
 	return data, nil
 }
@@ -83,7 +160,7 @@ func cachedJSON(key string, ttl time.Duration, fetch func() (any, error)) ([]byt
 // and reports whether the handler may proceed.
 func (s *Server) ownerOK(w http.ResponseWriter, r *http.Request) bool {
 	if s.mal != nil && !s.mal.Unlocked(r) {
-		writeErr(w, http.StatusForbidden, "login required: log in with MyAnimeList in the Library")
+		writeErrR(w, r, http.StatusForbidden, "login required: log in with MyAnimeList in the Library")
 		return false
 	}
 	return true
@@ -98,11 +175,11 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/hot", func(w http.ResponseWriter, r *http.Request) {
 		sort := r.URL.Query().Get("sort")
-		data, err := cachedJSON("hot:"+sort, 5*time.Minute, func() (any, error) {
+		data, err := s.cachedJSON("hot:"+sort, 5*time.Minute, func() (any, error) {
 			return s.svcHot(r.Context(), sort)
 		})
 		if err != nil {
-			writeErr(w, 502, "upstream failed")
+			writeErrR(w, r, 502, "upstream failed")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -115,11 +192,11 @@ func (s *Server) Handler() http.Handler {
 		if p < 1 {
 			p = 1
 		}
-		data, err := cachedJSON("latest:"+page, 5*time.Minute, func() (any, error) {
+		data, err := s.cachedJSON("latest:"+page, 5*time.Minute, func() (any, error) {
 			return s.svcLatest(r.Context(), p)
 		})
 		if err != nil {
-			writeErr(w, 502, "upstream failed")
+			writeErrR(w, r, 502, "upstream failed")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -132,9 +209,19 @@ func (s *Server) Handler() http.Handler {
 			writeJSON(w, []any{})
 			return
 		}
-		s, err := s.svcSearch(r.Context(), q)
+		if len(q) > 200 {
+			writeErrR(w, r, 400, "query too long (max 200 chars)")
+			return
+		}
+		// Cost budget (§1.3): the cold path fans out to every
+		// source; cap the whole search so one request cannot hold
+		// upstreams open indefinitely. svcSearch falls back to
+		// whatever the DB has when the budget expires.
+		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
+		defer cancel()
+		s, err := s.svcSearch(ctx, q)
 		if err != nil {
-			writeErr(w, 502, "upstream failed")
+			writeErrR(w, r, 502, "upstream failed")
 			return
 		}
 		if s == nil {
@@ -151,9 +238,23 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/browse", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		if !oneOf(q.Get("sort"), weebcentral.Sorts...) {
+			writeErrR(w, r, 400, "unknown sort")
+			return
+		}
+		if !oneOf(q.Get("order"), "Ascending", "Descending") {
+			writeErrR(w, r, 400, "unknown order")
+			return
+		}
+		if len(q.Get("text")) > 200 {
+			writeErrR(w, r, 400, "text too long (max 200 chars)")
+			return
+		}
 		key := "browse:" + q.Encode()
-		data, err := cachedJSON(key, 5*time.Minute, func() (any, error) {
-			return s.svcBrowse(r.Context(), source.BrowseFilter{
+		data, err := s.cachedJSON(key, 5*time.Minute, func() (any, error) {
+			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
+			defer cancel()
+			return s.svcBrowse(ctx, source.BrowseFilter{
 				Text: q.Get("text"), Tags: q["tag"], ExTags: q["extag"],
 				Statuses: q["status"], Types: q["type"], Sort: q.Get("sort"),
 				Order: q.Get("order"), Official: q.Get("official"),
@@ -161,7 +262,7 @@ func (s *Server) Handler() http.Handler {
 			})
 		})
 		if err != nil {
-			writeErr(w, 502, "upstream failed")
+			writeErrR(w, r, 502, "upstream failed")
 			return
 		}
 		w.Header().Set("Content-Type", "application/json")
@@ -171,11 +272,11 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/series/{id}", func(w http.ResponseWriter, r *http.Request) {
 		d, err := s.svcSeriesDetail(r.Context(), r.PathValue("id"))
 		if err == weebcentral.ErrNotFound {
-			writeErr(w, 404, "series not found")
+			writeErrR(w, r, 404, "series not found")
 			return
 		}
 		if err != nil {
-			writeErr(w, 502, "upstream failed")
+			writeErrR(w, r, 502, "upstream failed")
 			return
 		}
 		writeJSON(w, d)
@@ -184,9 +285,22 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/chapter/{id}", func(w http.ResponseWriter, r *http.Request) {
 		c, err := s.svcChapter(r.Context(), r.PathValue("id"))
 		if err != nil {
-			// Adapter errors are user-facing (a source that cannot
-			// serve pages explains itself); pass them through.
-			writeErr(w, 502, err.Error())
+			// Error sanitization (§1.4): a source's own explanation
+			// is user-facing when it is a not-found or carries a
+			// link-out URL (the Reader renders those as "open the
+			// source"); anything else may leak internal hostnames
+			// or stack context, so it is logged and replaced with
+			// a generic message.
+			if errors.Is(err, weebcentral.ErrNotFound) {
+				writeErrR(w, r, 404, "chapter not found")
+				return
+			}
+			if msg := err.Error(); strings.Contains(msg, "http://") || strings.Contains(msg, "https://") {
+				writeErrR(w, r, 502, msg)
+				return
+			}
+			s.logger.Warn("chapter adapter error", "request_id", RequestID(r), "error", err.Error())
+			writeErrR(w, r, 502, "source could not serve this chapter")
 			return
 		}
 		writeJSON(w, c)
@@ -198,7 +312,7 @@ func (s *Server) Handler() http.Handler {
 		src, id := r.URL.Query().Get("source"), r.URL.Query().Get("id")
 		row, err := s.store.GetSourceSeriesByNative(src, id)
 		if err != nil || row.SeriesID == "" {
-			writeErr(w, 404, "not found")
+			writeErrR(w, r, 404, "not found")
 			return
 		}
 		writeJSON(w, map[string]string{"canonical_id": row.SeriesID})
@@ -210,7 +324,7 @@ func (s *Server) Handler() http.Handler {
 		}
 		cands, err := s.store.ListPendingCandidates()
 		if err != nil {
-			writeErr(w, 500, "db failed")
+			writeErrR(w, r, 500, "db failed")
 			return
 		}
 		out := []map[string]any{}
@@ -229,11 +343,12 @@ func (s *Server) Handler() http.Handler {
 		}
 		c, err := s.store.GetCandidate(r.PathValue("id"))
 		if err != nil {
-			writeErr(w, 404, "candidate not found")
+			writeErrR(w, r, 404, "candidate not found")
 			return
 		}
 		if err := s.engine.AcceptCandidate(c); err != nil {
-			writeErr(w, 500, err.Error())
+			s.logger.Warn("accept candidate failed", "request_id", RequestID(r), "error", err.Error())
+			writeErrR(w, r, 500, "could not accept candidate")
 			return
 		}
 		target := c.BCanonical
@@ -251,7 +366,7 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		if err := s.store.DecideCandidate(r.PathValue("id"), "rejected"); err != nil {
-			writeErr(w, 500, "db failed")
+			writeErrR(w, r, 500, "db failed")
 			return
 		}
 		writeJSON(w, map[string]string{"status": "rejected"})
@@ -265,18 +380,24 @@ func (s *Server) Handler() http.Handler {
 			Source string `json:"source"`
 			Mode   string `json:"mode"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil ||
-			(body.Mode != "prefer" && body.Mode != "fill" && body.Mode != "ignore") {
-			writeErr(w, 400, "bad policy")
+		if !decodeBody(w, r, &body) {
+			return
+		}
+		if body.Mode != "prefer" && body.Mode != "fill" && body.Mode != "ignore" {
+			writeErrR(w, r, 400, "bad policy")
+			return
+		}
+		if body.Source == "" || source.Get(body.Source) == nil {
+			writeErrR(w, r, 400, "unknown source")
 			return
 		}
 		cid := s.resolveCanonicalID(r.PathValue("id"))
 		if cid == "" {
-			writeErr(w, 404, "series not found")
+			writeErrR(w, r, 404, "series not found")
 			return
 		}
 		if err := s.store.SetSeriesPolicy(cid, body.Source, body.Mode); err != nil {
-			writeErr(w, 500, "db failed")
+			writeErrR(w, r, 500, "db failed")
 			return
 		}
 		writeJSON(w, map[string]string{"status": "ok"})
@@ -289,8 +410,7 @@ func (s *Server) Handler() http.Handler {
 		var body struct {
 			VariantID string `json:"variant_id"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeErr(w, 400, "bad body")
+		if !decodeBody(w, r, &body) {
 			return
 		}
 		chID := r.PathValue("id")
@@ -299,11 +419,11 @@ func (s *Server) Handler() http.Handler {
 		} else {
 			v, err := s.store.GetVariant(body.VariantID)
 			if err != nil || v.ChapterID != chID {
-				writeErr(w, 400, "variant does not belong to chapter")
+				writeErrR(w, r, 400, "variant does not belong to chapter")
 				return
 			}
 			if err := s.store.SetChoice(chID, body.VariantID); err != nil {
-				writeErr(w, 500, "db failed")
+				writeErrR(w, r, 500, "db failed")
 				return
 			}
 		}
@@ -318,23 +438,26 @@ func (s *Server) Handler() http.Handler {
 			Source         string `json:"source"`
 			SourceSeriesID string `json:"source_series_id"`
 		}
-		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
-			writeErr(w, 400, "bad body")
+		if !decodeBody(w, r, &body) {
+			return
+		}
+		if body.Source == "" || source.Get(body.Source) == nil {
+			writeErrR(w, r, 400, "unknown source")
 			return
 		}
 		cid := s.resolveCanonicalID(r.PathValue("id"))
 		if cid == "" {
-			writeErr(w, 404, "series not found")
+			writeErrR(w, r, 404, "series not found")
 			return
 		}
 		row, err := s.store.GetSourceSeriesByNative(body.Source, body.SourceSeriesID)
 		if err != nil {
-			writeErr(w, 404, "source series not ingested yet")
+			writeErrR(w, r, 404, "source series not ingested yet")
 			return
 		}
 		oldCanonical := row.SeriesID
 		if err := s.store.LinkSourceSeries(row.ID, cid, "manual", 100); err != nil {
-			writeErr(w, 500, "db failed")
+			writeErrR(w, r, 500, "db failed")
 			return
 		}
 		if oldCanonical != "" && oldCanonical != cid {
@@ -342,6 +465,63 @@ func (s *Server) Handler() http.Handler {
 		}
 		go s.engine.SyncSeriesDetail(context.Background(), cid, true)
 		writeJSON(w, map[string]string{"status": "ok"})
+	})
+
+	// ---- ops surface (§3.3, §3.7, §4.1, §4.3) ----
+
+	mux.HandleFunc("GET /healthz", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/json")
+		w.Write([]byte(`{"status":"ok"}`))
+	})
+
+	mux.HandleFunc("GET /readyz", func(w http.ResponseWriter, r *http.Request) {
+		checks := map[string]string{}
+		ready := true
+		if err := s.store.Ping(); err != nil {
+			checks["store"] = "fail: " + err.Error()
+			ready = false
+		} else {
+			checks["store"] = "ok"
+		}
+		if len(source.All()) == 0 {
+			checks["sources_registered"] = "fail: none registered"
+			ready = false
+		} else {
+			checks["sources_registered"] = "ok"
+		}
+		if n, err := s.store.SourceCount(); err != nil || n == 0 {
+			checks["sources_seeded"] = "fail: sources table empty"
+			ready = false
+		} else {
+			checks["sources_seeded"] = "ok"
+		}
+		// A circuit-broken source is reported but does NOT fail
+		// readiness: fail-soft means it just contributes nothing.
+		w.Header().Set("Content-Type", "application/json")
+		if !ready {
+			w.WriteHeader(http.StatusServiceUnavailable)
+		}
+		json.NewEncoder(w).Encode(map[string]any{"ready": ready, "checks": checks})
+	})
+
+	mux.HandleFunc("GET /api/version", func(w http.ResponseWriter, r *http.Request) {
+		writeJSON(w, map[string]string{"version": Version, "commit": Commit, "build_date": BuildDate})
+	})
+
+	mux.HandleFunc("GET /metrics", s.handleMetrics)
+
+	mux.HandleFunc("GET /api/openapi.yaml", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "application/yaml; charset=utf-8")
+		w.Write(openapiSpec)
+	})
+
+	mux.HandleFunc("GET /api/docs", func(w http.ResponseWriter, r *http.Request) {
+		// The docs page is a tiny self-contained index over the
+		// OpenAPI spec; it needs inline script, so it relaxes its
+		// own CSP (this path only).
+		w.Header().Set("Content-Security-Policy", "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'")
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		w.Write([]byte(docsHTML))
 	})
 
 	mux.HandleFunc("GET /img", s.img)
@@ -358,21 +538,23 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Path != "/" {
 			if f, err := os.Stat(dist + r.URL.Path); err == nil && !f.IsDir() {
+				// Hashed build assets are immutable; everything
+				// else revalidates (§2.3).
+				if strings.HasPrefix(r.URL.Path, "/assets/") {
+					w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+				} else {
+					w.Header().Set("Cache-Control", "no-cache")
+				}
 				http.ServeFile(w, r, dist+r.URL.Path)
 				return
 			}
 		}
+		w.Header().Set("Cache-Control", "no-cache")
 		http.ServeFile(w, r, dist+"/index.html")
 	})
 
-	// permissive CORS for good measure
-	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.Header().Set("Access-Control-Allow-Origin", "*")
-		if r.Method == http.MethodOptions {
-			return
-		}
-		mux.ServeHTTP(w, r)
-	})
-
-	return handler
+	// Middleware chain (§1.1, §1.2, §1.3, §3.2): request IDs and
+	// access logging outermost, then security headers, the CORS
+	// allowlist, and per-IP rate limiting.
+	return s.requestContext(s.securityHeaders(s.cors(s.rateLimit(mux))))
 }

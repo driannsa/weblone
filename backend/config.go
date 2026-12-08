@@ -1,6 +1,7 @@
 package main
 
 import (
+	"encoding/base64"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -51,6 +52,24 @@ func (c appConfig) validate() error {
 		switch strings.ToLower(c.sessionSecret) {
 		case "changeme", "secret", "password", "letmein":
 			return fmt.Errorf("WEEB_SESSION_SECRET is a known placeholder value; set a real random secret")
+		}
+	}
+	if raw := os.Getenv("WEEB_TOKEN_ENC_KEY"); raw != "" {
+		key, err := base64.StdEncoding.DecodeString(strings.TrimSpace(raw))
+		if err != nil {
+			if k2, err2 := base64.RawStdEncoding.DecodeString(strings.TrimSpace(raw)); err2 == nil {
+				key = k2
+			} else {
+				return fmt.Errorf("WEEB_TOKEN_ENC_KEY is not valid base64")
+			}
+		}
+		if len(key) != 32 {
+			return fmt.Errorf("WEEB_TOKEN_ENC_KEY must decode to 32 bytes, got %d", len(key))
+		}
+	}
+	if u := os.Getenv("WEEB_PUBLIC_URL"); u != "" {
+		if !strings.HasPrefix(u, "https://") && !strings.HasPrefix(u, "http://") {
+			return fmt.Errorf("WEEB_PUBLIC_URL must start with http:// or https://")
 		}
 	}
 	dir := filepath.Dir(c.dbPath)
