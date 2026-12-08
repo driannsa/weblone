@@ -173,6 +173,50 @@ func Open(path string) (*Store, error) {
 // Ping reports whether the database answers (readiness checks).
 func (s *Store) Ping() error { return s.db.Ping() }
 
+// ---------- persistent response cache (perf plan P3.1) ----------
+
+// ResponseCacheGet returns a non-expired L2 payload for key.
+// Expired rows are deleted opportunistically.
+func (s *Store) ResponseCacheGet(key string) ([]byte, bool) {
+	var payload []byte
+	var exp int64
+	err := s.db.QueryRow(`SELECT payload, expires_at FROM response_cache WHERE key=?`, key).Scan(&payload, &exp)
+	if err != nil {
+		return nil, false
+	}
+	if time.Now().Unix() > exp {
+		s.db.Exec(`DELETE FROM response_cache WHERE key=?`, key)
+		return nil, false
+	}
+	return payload, true
+}
+
+// ResponseCacheSet stores payload under key for ttl.
+func (s *Store) ResponseCacheSet(key string, payload []byte, ttl time.Duration) {
+	s.db.Exec(`INSERT INTO response_cache(key, payload, expires_at, size) VALUES(?,?,?,?)
+		ON CONFLICT(key) DO UPDATE SET payload=excluded.payload, expires_at=excluded.expires_at, size=excluded.size`,
+		key, payload, time.Now().Add(ttl).Unix(), len(payload))
+}
+
+// PruneResponseCache enforces the L2 size cap by evicting the
+// soonest-to-expire rows first.
+func (s *Store) PruneResponseCache(maxBytes int64) {
+	var total int64
+	s.db.QueryRow(`SELECT COALESCE(SUM(size),0) FROM response_cache`).Scan(&total)
+	for total > maxBytes {
+		var key string
+		var size int64
+		err := s.db.QueryRow(`SELECT key, size FROM response_cache ORDER BY expires_at ASC LIMIT 1`).Scan(&key, &size)
+		if err != nil {
+			return
+		}
+		if _, err := s.db.Exec(`DELETE FROM response_cache WHERE key=?`, key); err != nil {
+			return
+		}
+		total -= size
+	}
+}
+
 // Close closes the database handle (graceful shutdown).
 func (s *Store) Close() error { return s.db.Close() }
 

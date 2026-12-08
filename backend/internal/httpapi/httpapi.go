@@ -141,6 +141,7 @@ func (s *Server) cachedJSON(key string, ttl time.Duration, fetch func() (any, er
 						apiCache.Lock()
 						apiCache.m[key] = apiCacheEntry{data: data, exp: time.Now().Add(ttl)}
 						apiCache.Unlock()
+						s.store.ResponseCacheSet(key, data, ttl)
 					}
 				}
 			}()
@@ -148,6 +149,16 @@ func (s *Server) cachedJSON(key string, ttl time.Duration, fetch func() (any, er
 			apiCache.Unlock()
 		}
 		return e.data, nil
+	}
+	// L2 (perf plan P3.1): the persistent SQLite response cache
+	// survives restarts, so a cold process still serves warm
+	// payloads. L1 above remains the hot path.
+	if data, ok := s.store.ResponseCacheGet(key); ok {
+		s.metrics.cache(true)
+		apiCache.Lock()
+		apiCache.m[key] = apiCacheEntry{data: data, exp: now.Add(ttl)}
+		apiCache.Unlock()
+		return data, nil
 	}
 	s.metrics.cache(false)
 	v, err := fetch()
@@ -161,8 +172,14 @@ func (s *Server) cachedJSON(key string, ttl time.Duration, fetch func() (any, er
 	apiCache.Lock()
 	apiCache.m[key] = apiCacheEntry{data: data, exp: now.Add(ttl)}
 	apiCache.Unlock()
+	s.store.ResponseCacheSet(key, data, ttl)
+	s.store.PruneResponseCache(responseCacheCapBytes)
 	return data, nil
 }
+
+// responseCacheCapBytes caps the persistent L2 response cache
+// (perf plan P3.1: 50 MB, pruned opportunistically on write).
+const responseCacheCapBytes = 50 << 20
 
 // ownerOK gates a catalog-curation route behind a MAL login,
 // the same session MAL sync uses; it writes the refusal itself
@@ -283,8 +300,23 @@ func (s *Server) Handler() http.Handler {
 		w.Write(data)
 	})
 
+	// Chapter pagination (perf plan P5.1): the chapter list is
+	// paged server-side — ?offset= (default 0) and ?limit=
+	// (default 100, max 500) slice it, ?order=asc|desc picks the
+	// direction (default desc = newest first, the canonical list
+	// order). The detail payload always carries chapter_total.
 	mux.HandleFunc("GET /api/series/{id}", func(w http.ResponseWriter, r *http.Request) {
-		d, err := s.svcSeriesDetail(r.Context(), r.PathValue("id"))
+		order := r.URL.Query().Get("order")
+		if !oneOf(order, "asc", "desc") {
+			writeErrR(w, r, 400, "unknown order")
+			return
+		}
+		if order == "" {
+			order = "desc"
+		}
+		offset := limitInt(r, "offset", 0, 1<<30, 0)
+		limit := limitInt(r, "limit", 1, 500, 100)
+		d, err := s.svcSeriesDetailPaged(r.Context(), r.PathValue("id"), offset, limit, order)
 		if err == weebcentral.ErrNotFound {
 			writeErrR(w, r, 404, "series not found")
 			return
@@ -294,6 +326,29 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		writeJSON(w, d)
+	})
+
+	mux.HandleFunc("GET /api/series/{id}/chapters", func(w http.ResponseWriter, r *http.Request) {
+		order := r.URL.Query().Get("order")
+		if !oneOf(order, "asc", "desc") {
+			writeErrR(w, r, 400, "unknown order")
+			return
+		}
+		if order == "" {
+			order = "desc"
+		}
+		offset := limitInt(r, "offset", 0, 1<<30, 0)
+		limit := limitInt(r, "limit", 1, 500, 100)
+		page, err := s.svcSeriesChapters(r.Context(), r.PathValue("id"), offset, limit, order)
+		if err == weebcentral.ErrNotFound {
+			writeErrR(w, r, 404, "series not found")
+			return
+		}
+		if err != nil {
+			writeErrR(w, r, 502, "upstream failed")
+			return
+		}
+		writeJSON(w, page)
 	})
 
 	// Page alternates (silent-merge plan A4 step 1): when a page

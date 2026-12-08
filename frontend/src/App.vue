@@ -86,7 +86,8 @@
       </main>
 
       <footer class="site-footer">
-        <div class="wrap"><b translate="no">weeb&#8212;clone</b> — a personal manga reader.</div>
+        <div class="wrap"><b translate="no">weeb&#8212;clone</b> — a personal manga reader.
+          <RouterLink to="/privacy">Privacy</RouterLink> · <RouterLink to="/terms">Terms</RouterLink></div>
       </footer>
     </div>
   </div>

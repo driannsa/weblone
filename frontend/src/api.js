@@ -87,7 +87,22 @@ export const quickSearch = async (q, signal) => {
   return api(`/api/search?q=${encodeURIComponent(q)}`, { signal })
 }
 export const genres = () => api('/api/genres')
-export const series = id => api(`/api/series/${encodeURIComponent(id)}`)
+// Perf plan P5.1: the series detail chapter list is paged
+// server-side. page = {offset, limit<=500, order: 'asc'|'desc'};
+// omitted, the server defaults to the first 100, newest first.
+export const series = (id, page) => {
+  let path = `/api/series/${encodeURIComponent(id)}`
+  if (page) {
+    const qs = new URLSearchParams()
+    if (page.offset != null) qs.set('offset', page.offset)
+    if (page.limit != null) qs.set('limit', page.limit)
+    if (page.order) qs.set('order', page.order)
+    path += `?${qs}`
+  }
+  return api(path)
+}
+export const seriesChapters = (id, { offset = 0, limit = 100, order = 'desc' } = {}) =>
+  api(`/api/series/${encodeURIComponent(id)}/chapters?offset=${offset}&limit=${limit}&order=${order}`)
 export const chapter = id => api(`/api/chapter/${encodeURIComponent(id)}`)
 
 /**
@@ -122,7 +137,10 @@ export function prefetchSeries(id) {
     if (d) similar(d).catch(() => {})
   }).catch(() => {})
 }
-export function seriesDetail(id) { return warm(seriesCache, id, series) }
+export function seriesDetail(id, page) {
+  const key = page ? `${id}|${page.offset || 0}|${page.limit || 100}|${page.order || 'desc'}` : id
+  return warm(seriesCache, key, () => series(id, page))
+}
 export function invalidateSeries(id) { seriesCache.delete(id) }
 
 export function prefetchChapter(id) {

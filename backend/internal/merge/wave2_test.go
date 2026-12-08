@@ -212,3 +212,24 @@ func TestAutoAcceptStaleCandidates(t *testing.T) {
 		t.Fatalf("state = %q, want accepted", cand.State)
 	}
 }
+
+// Perf plan P3.4: TTL wiring — the series-detail TTL is 24h by
+// default and 48h only under WEEB_ADAPTIVE_TTL=1; the chapter
+// list TTL is wired at 6h.
+func TestPerfTTLs(t *testing.T) {
+	if ttlChapterList != 6*time.Hour {
+		t.Fatalf("ttlChapterList = %v, want 6h", ttlChapterList)
+	}
+	t.Setenv("WEEB_ADAPTIVE_TTL", "")
+	if got := seriesDetailTTL(); got != 24*time.Hour {
+		t.Fatalf("default seriesDetailTTL = %v, want 24h", got)
+	}
+	t.Setenv("WEEB_ADAPTIVE_TTL", "1")
+	if got := seriesDetailTTL(); got != 48*time.Hour {
+		t.Fatalf("adaptive seriesDetailTTL = %v, want 48h", got)
+	}
+	t.Setenv("WEEB_ADAPTIVE_TTL", "0")
+	if got := seriesDetailTTL(); got != 24*time.Hour {
+		t.Fatalf("WEEB_ADAPTIVE_TTL=0 seriesDetailTTL = %v, want 24h", got)
+	}
+}

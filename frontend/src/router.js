@@ -10,6 +10,7 @@ const Series = () => import('./views/Series.vue')
 const Reader = () => import('./views/Reader.vue')
 const Matches = () => import('./views/Matches.vue')
 const Advanced = () => import('./views/Advanced.vue')
+const Legal = () => import('./views/Legal.vue')
 
 export default createRouter({
   history: createWebHashHistory(),
@@ -20,6 +21,8 @@ export default createRouter({
     { path: '/library', name: 'library', component: Library },
     { path: '/matches', name: 'matches', component: Matches },
     { path: '/advanced', name: 'advanced', component: Advanced },
+    { path: '/privacy', name: 'privacy', component: Legal, props: { page: 'privacy' } },
+    { path: '/terms', name: 'terms', component: Legal, props: { page: 'terms' } },
     { path: '/search/:q', redirect: to => ({ path: '/browse', query: { text: to.params.q } }) },
     { path: '/series/:id', name: 'series', component: Series, props: true },
     { path: '/chapter/:id', name: 'chapter', component: Reader, props: true },

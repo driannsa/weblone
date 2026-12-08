@@ -10,7 +10,7 @@
         <p v-if="otherAliases.length" class="aka">Also known as: {{ otherAliases.join(' · ') }}</p>
         <dl class="meta">
           <div v-if="s.author"><dt>Author</dt><dd>{{ s.author }}</dd></div>
-          <div><dt>Chapters</dt><dd>{{ s.chapters.length }}</dd></div>
+          <div><dt>Chapters</dt><dd>{{ chapterTotal }}</dd></div>
         </dl>
         <ul v-if="s.tags.length" class="tags" aria-label="Genres">
           <li v-for="t in shownTags" :key="t">{{ t }}</li>
@@ -87,15 +87,15 @@
 
     <div class="chaphead">
       <h2>Chapters</h2>
-      <p>{{ s.chapters.length }} total</p>
+      <p>{{ chapterTotal }} total</p>
       <div class="tools tools-compact">
-        <button @click="asc = !asc" :aria-pressed="asc" :title="asc ? 'Newest first' : 'Oldest first'">
+        <button @click="toggleOrder" :aria-pressed="asc" :title="asc ? 'Newest first' : 'Oldest first'">
           {{ asc ? '↓ New' : '↑ Old' }}
         </button>
         <label class="perpage">Per page
-          <select v-model.number="chapPerPage">
+          <select v-model.number="chapPerPage" @change="onChapPerPage">
             <option :value="20">20</option><option :value="50">50</option>
-            <option :value="100">100</option><option :value="9999">All</option>
+            <option :value="100">100</option><option :value="500">500</option>
           </select></label>
       </div>
     </div>
@@ -104,8 +104,8 @@
         <RouterLink :to="`/chapter/${c.id}`" :class="{ read: store.read[c.id] }"
                     @pointerenter="armChapter(c.id)" @pointerleave="disarmChapter"
                     @focus="prefetchChapter(c.id)" @pointerdown="prefetchChapter(c.id)">
-          <span class="idx">{{ String(asc ? chapOffset + i + 1 : s.chapters.length - (chapOffset + i)).padStart(2, '0') }}</span>
-          {{ c.label || `Chapter ${asc ? chapOffset + i + 1 : s.chapters.length - (chapOffset + i)}` }}
+          <span class="idx">{{ String(asc ? chapOffset + i + 1 : chapterTotal - (chapOffset + i)).padStart(2, '0') }}</span>
+          {{ c.label || `Chapter ${asc ? chapOffset + i + 1 : chapterTotal - (chapOffset + i)}` }}
           <span v-if="advanced && c.origin === 'fill'" class="srcbadge">{{ chosenSourceName(c) }} only</span>
           <span v-else-if="advanced && c.variants && c.variants.length > 1" class="srcbadge">{{ c.variants.length }} sources</span>
           <span v-if="chosenPageCount(c)" class="pgcount">{{ chosenPageCount(c) }} pages</span>
@@ -114,9 +114,9 @@
       </li>
     </ol>
     <nav v-if="chapPageCount > 1" class="pager" aria-label="Chapter pages">
-      <button class="btn btn-ghost btn-sm" :disabled="chapPage <= 1" @click="chapPage--">← Prev</button>
+      <button class="btn btn-ghost btn-sm" :disabled="chapPage <= 1" @click="goChapPage(chapPage - 1)">← Prev</button>
       <span class="pginfo" role="status">{{ chapPage }} / {{ chapPageCount }}</span>
-      <button class="btn btn-ghost btn-sm" :disabled="chapPage >= chapPageCount" @click="chapPage++">Next →</button>
+      <button class="btn btn-ghost btn-sm" :disabled="chapPage >= chapPageCount" @click="goChapPage(chapPage + 1)">Next →</button>
     </nav>
 
     <section v-if="simLoading || similarList.length" class="block" aria-labelledby="sim-h">
@@ -144,7 +144,7 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { seriesDetail, invalidateSeries, prefetchChapter, px, similar, clearPicksCache, setSourcePolicy, seriesDebug, resyncSeries } from '../api.js'
+import { seriesDetail, seriesChapters, invalidateSeries, prefetchChapter, px, similar, clearPicksCache, setSourcePolicy, seriesDebug, resyncSeries } from '../api.js'
 import { store, toggleBookmark, advancedMode } from '../store.js'
 import SeriesCard from '../components/SeriesCard.vue'
 import StateBlock from '../components/StateBlock.vue'
@@ -173,18 +173,49 @@ const chapPerPage = computed({
 })
 const shownTags = computed(() =>
   tagsExpanded.value ? s.value.tags : s.value.tags.slice(0, tagLimit))
+// Perf plan P5.1: chapters arrive one server-side page at a
+// time, already in display order; chapter_total is the full
+// count and first_chapter_id the oldest chapter.
+const chapterTotal = computed(() => s.value ? (s.value.chapter_total ?? s.value.chapters.length) : 0)
 const firstChapter = computed(() =>
-  s.value && s.value.chapters.length ? s.value.chapters[s.value.chapters.length - 1] : null)
-const ordered = computed(() => {
-  if (!s.value) return []
-  const chs = [...s.value.chapters]
-  return asc.value ? chs : chs.reverse()
-})
+  s.value && s.value.first_chapter_id ? { id: s.value.first_chapter_id } : null)
+const ordered = computed(() => (s.value ? s.value.chapters : []))
 const chapPageCount = computed(() =>
-  Math.max(1, Math.ceil(ordered.value.length / chapPerPage.value)))
+  Math.max(1, Math.ceil(chapterTotal.value / chapPerPage.value)))
 const chapOffset = computed(() => (chapPage.value - 1) * chapPerPage.value)
-const pagedChapters = computed(() =>
-  ordered.value.slice(chapOffset.value, chapOffset.value + chapPerPage.value))
+const pagedChapters = computed(() => ordered.value)
+
+function pageParams(page) {
+  return {
+    offset: (page - 1) * chapPerPage.value,
+    limit: chapPerPage.value,
+    order: asc.value ? 'asc' : 'desc',
+  }
+}
+
+async function loadChapterPage() {
+  if (!s.value) return
+  try {
+    const page = await seriesChapters(props.id, pageParams(chapPage.value))
+    s.value = { ...s.value, chapters: page.chapters, chapter_total: page.total }
+  } catch { /* keep the current page on failure */ }
+}
+
+function toggleOrder() {
+  asc.value = !asc.value
+  chapPage.value = 1
+  loadChapterPage()
+}
+
+function goChapPage(n) {
+  chapPage.value = Math.min(Math.max(1, n), chapPageCount.value)
+  loadChapterPage()
+}
+
+function onChapPerPage() {
+  chapPage.value = 1
+  loadChapterPage()
+}
 
 const otherAliases = computed(() =>
   (s.value?.aliases || []).filter(a => a !== s.value.title).slice(0, 4))
@@ -211,7 +242,8 @@ async function changePolicy(src, mode) {
   try {
     await setSourcePolicy(props.id, src.source, mode)
     invalidateSeries(props.id)
-    s.value = await seriesDetail(props.id)
+    chapPage.value = 1
+    s.value = await seriesDetail(props.id, pageParams(1))
   } catch { /* keep the old rendering on failure */ }
 }
 
@@ -242,7 +274,7 @@ async function load() {
   similarList.value = []
   loadDebug()
   try {
-    s.value = await seriesDetail(props.id)
+    s.value = await seriesDetail(props.id, pageParams(1))
     simLoading.value = true
     try {
       similarList.value = await similar(s.value)
