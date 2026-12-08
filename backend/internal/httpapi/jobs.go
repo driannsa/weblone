@@ -70,7 +70,9 @@ func (s *Server) runDiscoveryBatch(ctx context.Context) {
 	// offset as a unix-ish counter in a second row instead.
 	s.store.DB().Exec(`UPDATE sync_state SET fetched_at=? WHERE entity='discovery_job' AND entity_id='offset'`,
 		int64((offset+batch)%len(all)))
-	s.logger.Info("discovery batch done", "synced", synced, "catalog", len(all), "next_offset", (offset+batch)%len(all))
+	// B7: stale, chapter-proven candidates merge silently.
+	auto := s.engine.AutoAcceptStale(ctx)
+	s.logger.Info("discovery batch done", "synced", synced, "catalog", len(all), "next_offset", (offset+batch)%len(all), "auto_accepted", auto)
 }
 
 // maybeNightlyProbe runs the C4 health probe once per night:

@@ -53,6 +53,11 @@ try { localStorage.removeItem('wc_mal_key') } catch { /* ignore */ }
 // Silent-merge A4: alternate upstream URLs for one page of a
 // chapter (from its other variants), for silent in-reader swaps.
 export const pageAlternates = (chapterId, n) => api(`/api/chapter/${chapterId}/page/${n}/alternates`)
+// Advanced mode (silent-merge D5): merge internals, owner-gated.
+export const advancedOverview = () => api('/api/advanced/overview')
+export const seriesDebug = id => api(`/api/series/${id}/debug`)
+export const resyncSeries = id => post(`/api/series/${id}/resync`)
+export const runDiscoveryNow = () => post('/api/discovery/run')
 export const malStatus = () => api('/api/mal/status')
 export const malList = () => api('/api/mal/list')
 export const malUpdate = (malId, fields) => postBody('/api/mal/update', { mal_id: malId, ...fields })

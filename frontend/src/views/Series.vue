@@ -62,6 +62,29 @@
       </ul>
     </section>
 
+    <section v-if="advanced" class="block" aria-labelledby="dbg-h">
+      <div class="kicker">
+        <span class="tag">Advanced</span>
+        <h2 id="dbg-h">Merge debug</h2>
+      </div>
+      <p v-if="debugErr" class="dim">Sign in with MyAnimeList to see merge internals.</p>
+      <template v-else-if="debug">
+        <p class="mono">canonical: {{ debug.canonical_id }} · anilist: {{ debug.anilist_id || '—' }} · mal: {{ debug.mal_id || '—' }}</p>
+        <p v-if="debug.aliases && debug.aliases.length" class="dim">aliases: {{ debug.aliases.join(' · ') }}</p>
+        <ul class="srclist">
+          <li v-for="cp in debug.copies" :key="cp.source">
+            <span class="srcname">{{ cp.source }}</span>
+            <span class="srcmeta">{{ cp.source_series_id }} · {{ cp.state }} · sync {{ cp.sync_ok ? 'ok' : 'pending/error' }}</span>
+          </li>
+        </ul>
+        <p v-if="debug.variant_health && debug.variant_health.length" class="dim">
+          failing variants: {{ debug.variant_health.map(h => h.source + ' ×' + h.consecutive_failures).join(', ') }}
+        </p>
+        <button class="btn btn-ghost btn-sm" type="button" @click="forceResync">Force re-sync</button>
+      </template>
+      <p v-else class="dim">Loading debug info…</p>
+    </section>
+
     <div class="chaphead">
       <h2>Chapters</h2>
       <p>{{ s.chapters.length }} total</p>
@@ -121,8 +144,8 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { seriesDetail, invalidateSeries, prefetchChapter, px, similar, clearPicksCache, setSourcePolicy } from '../api.js'
-import { store, toggleBookmark } from '../store.js'
+import { seriesDetail, invalidateSeries, prefetchChapter, px, similar, clearPicksCache, setSourcePolicy, seriesDebug, resyncSeries } from '../api.js'
+import { store, toggleBookmark, advancedMode } from '../store.js'
 import SeriesCard from '../components/SeriesCard.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
@@ -131,12 +154,7 @@ const props = defineProps({ id: { type: String, required: true } })
 // per-source badges, policies) is hidden by default — the merge
 // is invisible. Advanced mode (wc_advanced=1, or ?advanced=1)
 // restores it.
-const advanced = ref((() => {
-  try {
-    return localStorage.getItem('wc_advanced') === '1' ||
-      new URLSearchParams(location.search).get('advanced') === '1'
-  } catch { return false }
-})())
+const advanced = computed(() => advancedMode())
 const s = ref(null)
 const error = ref(false)
 const asc = ref(false)
@@ -201,12 +219,27 @@ function toggleBM() {
   clearPicksCache()
 }
 
+const debug = ref(null)
+const debugErr = ref(false)
+
+async function loadDebug() {
+  debug.value = null
+  debugErr.value = false
+  if (!advancedMode()) return
+  try { debug.value = await seriesDebug(props.id) } catch { debugErr.value = true }
+}
+
+async function forceResync() {
+  try { await resyncSeries(props.id) } catch { /* best effort */ }
+}
+
 async function load() {
   s.value = null
   error.value = false
   chapPage.value = 1
   tagsExpanded.value = false
   similarList.value = []
+  loadDebug()
   try {
     s.value = await seriesDetail(props.id)
     simLoading.value = true

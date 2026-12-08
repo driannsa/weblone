@@ -375,3 +375,36 @@ func TestPageAlternates(t *testing.T) {
 		t.Fatal("unknown chapter: expected error")
 	}
 }
+
+// E3 (local form): 50 concurrent chapter reads with the
+// preferred source forced to fail — every read must still
+// succeed via the fallback, fast. (The staging form runs this
+// against a deployed build; see docs/PERFORMANCE.md.)
+func TestFallbackLoadConcurrent(t *testing.T) {
+	ps := pageServer(t)
+	defer ps.Close()
+	srv, cid := scenSetup(t, ps.URL, []float64{1}, []float64{1})
+	scenA.pages = func(string) ([]string, error) { return nil, errors.New("preferred source down") }
+	ch := chapterByNumber(t, srv, cid, 1)
+
+	const n = 50
+	errs := make(chan error, n)
+	start := time.Now()
+	for i := 0; i < n; i++ {
+		go func() {
+			out, err := srv.svcChapter(context.Background(), ch.ID)
+			if err == nil && (out == nil || len(out.Pages) == 0) {
+				err = errors.New("empty read")
+			}
+			errs <- err
+		}()
+	}
+	for i := 0; i < n; i++ {
+		if err := <-errs; err != nil {
+			t.Fatalf("concurrent read failed: %v", err)
+		}
+	}
+	if d := time.Since(start); d > 2*time.Second {
+		t.Fatalf("50 concurrent fallback reads took %v, want <2s", d)
+	}
+}

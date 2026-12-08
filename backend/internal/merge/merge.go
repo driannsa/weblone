@@ -108,7 +108,11 @@ type ScoreBreakdown struct {
 	// both chapter counts are >=10 and within 10% of each other.
 	Titles   int `json:"chapter_titles"`
 	CountSim int `json:"count_similarity"`
-	Total    int `json:"total"`
+	// Cover is the B4 dHash signal: +15 when both covers are the
+	// same artwork (Hamming <= 8). Only ever set by the rescore
+	// pass, only for candidates in the 30-79 band.
+	Cover int `json:"cover_dhash"`
+	Total int `json:"total"`
 }
 
 func ScorePair(a, b source.Series, aAliases, bAliases map[string]bool, aChapters, bChapters map[float64]bool, aAnilist, bAnilist int64) ScoreBreakdown {
@@ -178,7 +182,7 @@ func ScorePair(a, b source.Series, aAliases, bAliases map[string]bool, aChapters
 	if a.Kind != "" && a.Kind == b.Kind {
 		s.Kind = 5
 	}
-	s.Total = s.Alias + s.Bridge + s.Author + s.Year + s.Chapter + s.Latest + s.Kind + s.Titles + s.CountSim
+	s.Total = s.Alias + s.Bridge + s.Author + s.Year + s.Chapter + s.Latest + s.Kind + s.Titles + s.CountSim + s.Cover
 	return s
 }
 
@@ -1010,6 +1014,13 @@ func (e *Engine) RescoreCandidates(ctx context.Context) (updated, accepted int) 
 		bs := ScorePairWithChapters(aS, bS,
 			e.store.AliasNormsOf(c.ACanonical), e.store.AliasNormsOf(c.BCanonical),
 			aNums, bNums, aTitles, bTitles, 0, 0)
+		// B4: uncertain band gets the cover-art signal.
+		if bs.Total >= 30 && bs.Total <= 79 {
+			if sig := e.coverSignal(ctx, c.ASeries.CoverURL, c.BSeries.CoverURL); sig > 0 {
+				bs.Cover = sig
+				bs.Total += sig
+			}
+		}
 		raw, _ := json.Marshal(bs)
 		if bs.Total >= autoMergeThreshold() {
 			c.Score = float64(bs.Total)
@@ -1037,4 +1048,37 @@ func (e *Engine) maybeRescoreCandidates(ctx context.Context) {
 	if u+a > 0 {
 		log.Printf("merge: candidate rescore: %d updated, %d auto-accepted", u, a)
 	}
+}
+
+// AutoAcceptStale is silent-merge B7: a pending candidate that
+// has waited out its 24h grace period AND has strong chapter
+// evidence (>=3 shared chapter titles, the B2 signal) is accepted
+// without waiting for a human. A pair the owner rejected can
+// never be pending (the candidate row keeps its rejected state),
+// so rejection is respected structurally. Called by the B6 job.
+func (e *Engine) AutoAcceptStale(ctx context.Context) int {
+	cands, err := e.store.ListPendingCandidates()
+	if err != nil {
+		return 0
+	}
+	cutoff := time.Now().Add(-24 * time.Hour).Unix()
+	accepted := 0
+	for _, c := range cands {
+		if c.CreatedAt > cutoff || c.ASeries == nil || c.BSeries == nil ||
+			c.ACanonical == "" || c.BCanonical == "" || c.ACanonical == c.BCanonical {
+			continue
+		}
+		_, aTitles := e.chapterEvidence(c.ACanonical, c.ASeries.SourceID)
+		_, bTitles := e.chapterEvidence(c.BCanonical, c.BSeries.SourceID)
+		if ChapterTitleOverlap(aTitles, bTitles) < 3 {
+			continue
+		}
+		if err := e.AcceptCandidate(c); err == nil {
+			accepted++
+		}
+	}
+	if accepted > 0 {
+		log.Printf("merge: silent auto-accept: %d stale candidates merged after grace period", accepted)
+	}
+	return accepted
 }

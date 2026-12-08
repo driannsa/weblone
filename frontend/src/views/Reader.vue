@@ -30,7 +30,7 @@
           </div>
           <p class="hint">Lower quality loads faster on slow connections.</p>
         </fieldset>
-        <fieldset v-if="ch.variants && ch.variants.length > 1">
+        <fieldset v-if="advanced && ch.variants && ch.variants.length > 1">
           <legend>Chapter source</legend>
           <div class="seg" role="group" aria-label="Chapter source">
             <button v-for="v in ch.variants" :key="v.id" type="button"
@@ -126,7 +126,7 @@
 <script setup>
 import { ref, reactive, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import { chapterDetail, invalidateChapter, px, readerWidth, QUALITY_WIDTH, clearPicksCache, setChapterChoice, pageAlternates } from '../api.js'
-import { store, markChapterRead, savePageProgress } from '../store.js'
+import { store, markChapterRead, savePageProgress, advancedMode } from '../store.js'
 import { useRouter } from 'vue-router'
 
 const router = useRouter()
@@ -135,6 +135,7 @@ const props = defineProps({ id: { type: String, required: true } })
 const ch = ref(null)
 const error = ref(false)
 const errorMsg = ref('')
+const advanced = computed(() => advancedMode())
 const errLink = computed(() => (errorMsg.value.match(/https?:\/\/\S+/) || [''])[0].replace(/\/$/, ''))
 const loaded = ref(0)
 const pending = ref([])

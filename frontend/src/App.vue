@@ -7,13 +7,19 @@
         <RouterLink to="/" :aria-current="nav==='home' ? 'page' : undefined">Home</RouterLink>
         <RouterLink to="/browse" :aria-current="nav==='browse' ? 'page' : undefined">Browse</RouterLink>
         <RouterLink to="/library" :aria-current="nav==='library' ? 'page' : undefined">Library</RouterLink>
-        <RouterLink to="/matches" :aria-current="nav==='matches' ? 'page' : undefined">Matches</RouterLink>
+        <RouterLink v-if="store.advanced || store.advancedSession" to="/matches" :aria-current="nav==='matches' ? 'page' : undefined">Matches</RouterLink>
+        <RouterLink v-if="store.advanced || store.advancedSession" to="/advanced" :aria-current="nav==='advanced' ? 'page' : undefined">Advanced</RouterLink>
       </nav>
       <div class="railfoot">
         <div class="rf-stats" aria-label="Your reading stats">
           <div><b>{{ libCount }}</b><span>in your library</span></div>
           <div><b>{{ readCount }}</b><span>chapters read</span></div>
         </div>
+        <button class="themerow" type="button" @click="store.advanced = !store.advanced"
+                :aria-pressed="store.advanced" title="Show which sources chapters come from">
+          <span class="tic" aria-hidden="true">⇄</span>
+          <span>Source attribution {{ store.advanced ? 'on' : 'off' }}</span>
+        </button>
         <button class="themerow" type="button" @click="toggleTheme"
                 :aria-label="themeLabel" :title="themeLabel">
           <span class="tic" aria-hidden="true">{{ isDark ? '☾' : '☀' }}</span>
@@ -109,6 +115,14 @@ import { timeQuotes, wildcards } from './quotes.js'
 
 const route = useRoute()
 const router = useRouter()
+
+// Silent-merge D2: ?advanced=1 turns source attribution on for
+// this session only (documented in the README).
+try {
+  if (new URLSearchParams(location.search).get('advanced') === '1') {
+    store.advancedSession = true
+  }
+} catch { /* no URL to parse */ }
 const q = ref('')
 const suggestions = ref([])
 const suggestLoading = ref(false)

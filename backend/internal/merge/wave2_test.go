@@ -154,3 +154,61 @@ func TestRescoreAutoAcceptsWithChapterEvidence(t *testing.T) {
 	_ = cidA
 	_ = cidB
 }
+
+// B7: a stale (>24h) pending candidate with >=3 shared chapter
+// titles auto-accepts; a fresh one does not.
+func TestAutoAcceptStaleCandidates(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "b7.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	eng := New(st, nil)
+	mk := func(srcID, native, title string) (string, string) {
+		ss := source.Series{SourceID: srcID, SourceSeriesID: native, Title: title, Kind: "manga"}
+		cid, err := st.CreateSeries(ss)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rowID, err := st.UpsertSourceSeries(ss)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := st.LinkSourceSeries(rowID, cid, "auto", 50); err != nil {
+			t.Fatal(err)
+		}
+		var chs []source.Chapter
+		for n := 1; n <= 5; n++ {
+			f := float64(n)
+			chs = append(chs, source.Chapter{SourceID: srcID,
+				SourceChapterID: fmt.Sprintf("%s-c%d", srcID, n), SourceSeriesID: native,
+				Label: fmt.Sprintf("Chapter %d", n), Number: &f})
+		}
+		if err := st.ReplaceSourceVariants(cid, srcID, native, chs); err != nil {
+			t.Fatal(err)
+		}
+		return cid, rowID
+	}
+	_, rowA := mk("fakea", "a-x", "Alpha Title")
+	_, rowB := mk("fakeb", "b-x", "Beta Title")
+	candID, err := st.CreateCandidate(rowA, rowB, 65, "{}")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Fresh candidate: grace period not over.
+	if n := eng.AutoAcceptStale(context.Background()); n != 0 {
+		t.Fatalf("fresh candidate auto-accepted (%d)", n)
+	}
+	// Age it past 24h: now it merges.
+	if _, err := st.DB().Exec(`UPDATE match_candidates SET created_at=? WHERE id=?`,
+		time.Now().Add(-25*time.Hour).Unix(), candID); err != nil {
+		t.Fatal(err)
+	}
+	if n := eng.AutoAcceptStale(context.Background()); n != 1 {
+		t.Fatalf("stale candidate: accepted = %d, want 1", n)
+	}
+	cand, _ := st.GetCandidate(candID)
+	if cand.State != "accepted" {
+		t.Fatalf("state = %q, want accepted", cand.State)
+	}
+}

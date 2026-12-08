@@ -22,6 +22,8 @@ export const store = reactive({
   chapPerPage: load('wc_cpp', 50),   // chapters per page on detail
   browsePerPage: load('wc_bpp', 24), // results per page on browse
   theme: load('wc_theme', null),     // null = follow system, 'light'|'dark' = override
+  advanced: load('wc_advanced', false), // silent-merge D2: show source attribution
+  advancedSession: false,            // ?advanced=1 session override (not persisted)
 })
 
 watch(() => store.library, v => save('wc_lib', v), { deep: true })
@@ -34,6 +36,14 @@ watch(() => store.readMode, v => save('wc_rmode', v))
 watch(() => store.chapPerPage, v => save('wc_cpp', v))
 watch(() => store.browsePerPage, v => save('wc_bpp', v))
 watch(() => store.theme, v => save('wc_theme', v))
+watch(() => store.advanced, v => save('wc_advanced', v))
+
+// advancedMode is the single gate for every source-attribution
+// surface (Sources section, variant switcher, badges, Matches
+// nav, debug panels). Default OFF: the merge is invisible.
+export function advancedMode() {
+  return !!(store.advanced || store.advancedSession)
+}
 
 export function effectiveTheme() {
   if (store.theme) return store.theme
