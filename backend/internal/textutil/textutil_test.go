@@ -1,0 +1,69 @@
+package textutil
+
+import (
+	"testing"
+
+	"weebclone/internal/source"
+)
+
+func TestNormalizeTitle(t *testing.T) {
+	cases := map[string]string{
+		"Solo Leveling":            "solo leveling",
+		"The Solo Leveling":        "solo leveling",
+		"Solo Leveling (Official)": "solo leveling",
+		"Ōoku: The Inner Chambers": "ooku the inner chambers",
+		"Kanojo mo Kanojo":         "kanojo mo kanojo",
+		"  Spaces   Everywhere  ":  "spaces everywhere",
+		"":                         "",
+	}
+	for in, want := range cases {
+		if got := NormalizeTitle(in); got != want {
+			t.Errorf("NormalizeTitle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParseChapterNumber(t *testing.T) {
+	cases := map[string]*float64{
+		"Chapter 12.5": f64(12.5),
+		"Ch. 7":        f64(7),
+		"Episode 3":    f64(3),
+		"12.5":         f64(12.5),
+		"":             nil,
+		"Prologue":     nil,
+		"Oneshot":      nil,
+	}
+	for in, want := range cases {
+		got := ParseChapterNumber(in)
+		switch {
+		case want == nil && got != nil:
+			t.Errorf("ParseChapterNumber(%q) = %v, want nil", in, *got)
+		case want != nil && got == nil:
+			t.Errorf("ParseChapterNumber(%q) = nil, want %v", in, *want)
+		case want != nil && got != nil && *got != *want:
+			t.Errorf("ParseChapterNumber(%q) = %v, want %v", in, *got, *want)
+		}
+	}
+}
+
+func TestChapterKey(t *testing.T) {
+	n := 12.5
+	key, sort := ChapterKey(source.Chapter{Label: "Chapter 12.5", Number: &n}, 100)
+	if key != "n:12.5" || sort != 12.5 {
+		t.Errorf("numbered: key=%q sort=%v", key, sort)
+	}
+	key, sort = ChapterKey(source.Chapter{Label: "Oneshot"}, 100)
+	if key[:6] != "class:" || sort != 100.9 {
+		t.Errorf("oneshot: key=%q sort=%v", key, sort)
+	}
+	key, sort = ChapterKey(source.Chapter{Label: "Special Announcement"}, 100)
+	if key[:6] != "class:" || sort != 100.9 {
+		t.Errorf("special: key=%q sort=%v", key, sort)
+	}
+	key, sort = ChapterKey(source.Chapter{Label: "zzz unparseable"}, 100)
+	if key[:4] != "raw:" || sort != 100.95 {
+		t.Errorf("raw: key=%q sort=%v", key, sort)
+	}
+}
+
+func f64(v float64) *float64 { return &v }
