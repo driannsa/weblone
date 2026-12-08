@@ -15,11 +15,16 @@ COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
 # Release metadata (§4.1): CI passes the tag version + commit;
-# local builds stay "dev".
+# local builds stay "dev". Deployers that cannot pass build args
+# (Railway) fall back to the repo-root VERSION file.
 ARG VERSION=dev
 ARG COMMIT=
 ARG BUILD_DATE=
-RUN CGO_ENABLED=0 go build -trimpath \
+COPY VERSION ./VERSION
+RUN if [ "$VERSION" = "dev" ] && [ -f ./VERSION ]; then \
+      VERSION=$(tr -d '[:space:]' < ./VERSION); \
+    fi; \
+    CGO_ENABLED=0 go build -trimpath \
     -ldflags "-X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE}" \
     -o /weeb-go .
 
