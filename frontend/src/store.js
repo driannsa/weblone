@@ -17,7 +17,7 @@ function save(key, val) {
 
 export const store = reactive({
   library: load('wc_lib', {}), // id -> {title, cover, addedAt}
-  progress: load('wc_prog', {}), // seriesId -> {chapterId, label}
+  progress: load('wc_prog', {}), // seriesId -> {chapterId, label, at}
   read: load('wc_read', {}), // chapterId -> 1
   pageProg: load('wc_page', {}), // chapterId -> last seen page index (0-based)
   quality: load('wc_q', 'med'), // low|med|high|orig
@@ -124,6 +124,10 @@ export function markChapterRead(ch) {
     store.progress[ch.series_id] = {
       chapterId: ch.next_id || ch.id,
       label: ch.next_id ? 'Next chapter' : ch.label || 'Last chapter',
+      // When this progress was written; the Library's
+      // "recently read" sort reads it. Older entries predate
+      // the field and sort as 0.
+      at: Date.now(),
     }
   }
 }

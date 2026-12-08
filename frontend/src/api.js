@@ -84,6 +84,23 @@ export const pendingMatches = () => api('/api/matches/pending')
 export const acceptMatch = (id) => post(`/api/matches/${encodeURIComponent(id)}/accept`)
 export const rejectMatch = (id) => post(`/api/matches/${encodeURIComponent(id)}/reject`)
 
+/**
+ * Library availability: chapter totals plus the compact chapter
+ * list for a batch of series, the data behind the Library's
+ * per-card captions. Chunked at 100 ids per call (the endpoint
+ * caps at 200); ids the catalog has never seen are simply
+ * absent from the returned map.
+ */
+export async function libraryAvailability(ids) {
+  const out = {}
+  for (let i = 0; i < ids.length; i += 100) {
+    const chunk = ids.slice(i, i + 100)
+    const part = await api(`/api/library-availability?ids=${chunk.map(encodeURIComponent).join(',')}`)
+    Object.assign(out, part)
+  }
+  return out
+}
+
 export const hot = (sort = 'weekly_views') => api(`/api/hot?sort=${sort}`)
 export const latest = (page = 1) => api(`/api/latest/${page}`)
 // Perf plan P2.1: the search box asks the local index first

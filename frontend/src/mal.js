@@ -60,8 +60,8 @@ function applyPull(detail, count) {
       break
     }
   }
-  if (next) store.progress[detail.id] = { chapterId: next.chosen_variant_id || next.id, label: 'Next chapter' }
-  else if (last) store.progress[detail.id] = { chapterId: last.chosen_variant_id || last.id, label: 'Last chapter' }
+  if (next) store.progress[detail.id] = { chapterId: next.chosen_variant_id || next.id, label: 'Next chapter', at: Date.now() }
+  else if (last) store.progress[detail.id] = { chapterId: last.chosen_variant_id || last.id, label: 'Last chapter', at: Date.now() }
 }
 
 export async function syncMal(onStep) {

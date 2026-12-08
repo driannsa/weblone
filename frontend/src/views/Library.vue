@@ -57,30 +57,64 @@
       <p v-if="malError" class="sync-error">{{ malError }}</p>
     </div>
 
-    <ul v-if="ids.length" class="pgrid">
-      <li v-for="id in ids" :key="id" class="pcard">
-        <div class="pcovwrap">
-          <RouterLink class="pcov" :to="`/series/${id}`" :aria-label="store.library[id].title">
-            <img
-              :src="px(store.library[id].cover, 300)"
-              alt=""
-              width="150"
-              height="215"
-              loading="lazy"
-              decoding="async"
+    <template v-if="allIds.length">
+      <div class="lib-controls">
+        <div class="frow">
+          <label
+            >Sort
+            <select v-model="sortKey" aria-label="Sort library">
+              <option value="added">Recently added</option>
+              <option value="read">Recently read</option>
+              <option value="title">Title A–Z</option>
+              <option value="unread">Most unread</option>
+            </select>
+          </label>
+          <label class="grow"
+            >Search
+            <input
+              v-model="query"
+              type="search"
+              placeholder="Filter by title…"
+              autocomplete="off"
+              spellcheck="false"
+              aria-label="Filter library by title"
             />
-          </RouterLink>
-          <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`" @click="remove(id)">
-            ×
-          </button>
-          <RouterLink v-if="store.progress[id]" class="presume" :to="`/chapter/${store.progress[id].chapterId}`"
-            >Resume</RouterLink
-          >
+          </label>
         </div>
-        <RouterLink class="pt" :to="`/series/${id}`">{{ store.library[id].title }}</RouterLink>
-        <span class="pm">{{ contLabel(id) }}</span>
-      </li>
-    </ul>
+        <div class="seg" role="group" aria-label="Filter library">
+          <button
+            v-for="f in FILTERS"
+            :key="f[0]"
+            type="button"
+            :aria-pressed="filterKey === f[0]"
+            @click="filterKey = f[0]"
+          >
+            {{ f[1] }}
+          </button>
+        </div>
+      </div>
+
+      <ul v-if="ids.length" class="grid">
+        <SeriesCard v-for="id in ids" :key="id" :s="cardOf(id)" :meta2="caption(id)">
+          <template #overlay-tr>
+            <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`" @click="remove(id)">
+              ×
+            </button>
+          </template>
+          <template v-if="store.progress[id]" #overlay-bl>
+            <RouterLink class="presume" :to="`/chapter/${store.progress[id].chapterId}`">Resume</RouterLink>
+          </template>
+        </SeriesCard>
+      </ul>
+      <StateBlock
+        v-else
+        kind="empty"
+        title="No entries match this filter"
+        message="Try a different filter, or clear the search to see the whole library."
+        action-label="Clear filter"
+        @action="clearFilter"
+      />
+    </template>
     <StateBlock
       v-else
       kind="empty"
@@ -91,24 +125,195 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { store } from '../store.js'
 import StateBlock from '../components/StateBlock.vue'
-import { px, malStatus, malUnlink, malLogout } from '../api.js'
+import SeriesCard from '../components/SeriesCard.vue'
+import { malStatus, malUnlink, malLogout, libraryAvailability } from '../api.js'
 import { syncMal, reportParts, errorText } from '../mal.js'
 
-const ids = computed(() =>
-  Object.keys(store.library).sort((a, b) => (store.library[b].addedAt || 0) - (store.library[a].addedAt || 0)),
-)
+// ---------- library controls (sort / filter / search) ----------
 
-function contLabel(id) {
-  const p = store.progress[id]
-  return p ? p.label : 'Not started'
+const FILTERS = [
+  ['all', 'All'],
+  ['reading', 'Reading'],
+  ['new', 'Not started'],
+  ['caught', 'Caught up'],
+]
+const SORTS = ['added', 'read', 'title', 'unread']
+
+function storedChoice(key, allowed, fallback) {
+  try {
+    const v = localStorage.getItem(key)
+    return allowed.includes(v) ? v : fallback
+  } catch {
+    return fallback
+  }
 }
+// Sort and filter persist across visits; the title search does not.
+const sortKey = ref(storedChoice('wc_lib_sort', SORTS, 'added'))
+const filterKey = ref(storedChoice('wc_lib_filter', FILTERS.map((f) => f[0]), 'all'))
+const query = ref('')
+watch(sortKey, (v) => {
+  try {
+    localStorage.setItem('wc_lib_sort', v)
+  } catch {
+    /* private mode: the choice just doesn't persist */
+  }
+})
+watch(filterKey, (v) => {
+  try {
+    localStorage.setItem('wc_lib_filter', v)
+  } catch {
+    /* private mode: the choice just doesn't persist */
+  }
+})
+
+function clearFilter() {
+  filterKey.value = 'all'
+  query.value = ''
+}
+
 function remove(id) {
   delete store.library[id]
 }
+
+// ---------- availability ----------
+
+// Chapter data per series from /api/library-availability,
+// cached in localStorage for six hours so reopening the Library
+// doesn't refetch the whole catalog slice. A series missing
+// from the map has unknown availability and falls back to
+// progress-only captions.
+const AVAIL_KEY = 'wc_lib_avail'
+const AVAIL_TTL = 6 * 60 * 60 * 1000
+
+function readAvailCache() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(AVAIL_KEY) || 'null')
+    if (raw && raw.data && typeof raw.t === 'number') return raw
+  } catch {
+    /* fall through */
+  }
+  return null
+}
+const cachedAvail = readAvailCache()
+const avail = ref(cachedAvail ? cachedAvail.data : {})
+const availFresh = !!cachedAvail && Date.now() - cachedAvail.t < AVAIL_TTL
+
+async function refreshAvail() {
+  const wanted = Object.keys(store.library)
+  if (!wanted.length) return
+  // A fresh cache only fetches the ids it doesn't know yet.
+  const missing = availFresh ? wanted.filter((id) => !avail.value[id]) : wanted
+  if (!missing.length) return
+  try {
+    const fresh = await libraryAvailability(missing)
+    avail.value = { ...avail.value, ...fresh }
+    try {
+      localStorage.setItem(AVAIL_KEY, JSON.stringify({ t: Date.now(), data: avail.value }))
+    } catch {
+      /* cache is best-effort; the in-memory copy still works */
+    }
+  } catch {
+    /* availability is decorative; progress-only captions remain */
+  }
+}
+
+// ---------- per-card state ----------
+
+// One entry's reading state and caption. With availability, the
+// local read set and the resume pointer are placed against the
+// catalog's chapter list for exact counts; without it, the
+// caption is the progress label alone, as the old card showed.
+function info(id) {
+  const p = store.progress[id]
+  const a = avail.value[id]
+  if (!a || !a.total) {
+    return { state: p ? 'reading' : 'new', caption: p ? p.label : 'Not started', unread: -1 }
+  }
+  const chs = [...a.chapters].reverse() // oldest first
+  const idxOf = new Map()
+  chs.forEach((c, i) => {
+    idxOf.set(c.id, i)
+    if (c.chosen_variant_id) idxOf.set(c.chosen_variant_id, i)
+  })
+  let furthest = -1
+  for (const c of chs) {
+    if (store.read[c.id]) furthest = Math.max(furthest, idxOf.get(c.id))
+  }
+  if (p && idxOf.has(p.chapterId)) {
+    const j = idxOf.get(p.chapterId)
+    // The pointer names the next chapter to read — except in
+    // its last-chapter form, where it names a chapter already
+    // read (the one just finished). A pointed-at chapter that
+    // is itself in the read set is that form.
+    const pointsAtRead = p.label === 'Last chapter' || !!store.read[chs[j].id]
+    furthest = Math.max(furthest, pointsAtRead ? j : j - 1)
+  }
+  if (furthest < 0) {
+    return { state: 'new', caption: `Not started · ${a.total} chapters`, unread: a.total }
+  }
+  const unread = a.total - 1 - furthest
+  if (unread <= 0) {
+    return { state: 'caught', caption: `Caught up · ${a.total} chapters`, unread: 0 }
+  }
+  return {
+    state: 'reading',
+    caption: `Read to ${chs[furthest].label} · next ${chs[furthest + 1].label} · ${unread} new of ${a.total}`,
+    unread,
+  }
+}
+
+const infos = computed(() => {
+  const out = {}
+  for (const id of Object.keys(store.library)) out[id] = info(id)
+  return out
+})
+
+function caption(id) {
+  return infos.value[id]?.caption || 'Not started'
+}
+
+// The card takes only what the library entry itself knows —
+// never a fabricated kind/status/year the entry doesn't carry.
+function cardOf(id) {
+  const e = store.library[id]
+  return { id, title: e.title, cover: e.cover, tags: e.tags || [] }
+}
+
+const allIds = computed(() => Object.keys(store.library))
+const ids = computed(() => {
+  const q = query.value.trim().toLowerCase()
+  const list = allIds.value.filter((id) => {
+    if (filterKey.value !== 'all' && infos.value[id].state !== filterKey.value) return false
+    if (q && !(store.library[id].title || '').toLowerCase().includes(q)) return false
+    return true
+  })
+  const byTitle = (a, b) => (store.library[a].title || '').localeCompare(store.library[b].title || '')
+  switch (sortKey.value) {
+    case 'title':
+      list.sort(byTitle)
+      break
+    case 'read':
+      list.sort(
+        (a, b) =>
+          (store.progress[b]?.at || 0) - (store.progress[a]?.at || 0) ||
+          (store.library[b].addedAt || 0) - (store.library[a].addedAt || 0),
+      )
+      break
+    case 'unread':
+      // Unknown availability (-1) sinks below every known count.
+      list.sort((a, b) => infos.value[b].unread - infos.value[a].unread || byTitle(a, b))
+      break
+    default:
+      list.sort((a, b) => (store.library[b].addedAt || 0) - (store.library[a].addedAt || 0))
+  }
+  return list
+})
+
+// ---------- MAL sync band ----------
 
 const route = useRoute()
 const mal = ref(null)
@@ -194,6 +399,7 @@ async function unlink() {
 }
 
 onMounted(async () => {
+  refreshAvail()
   await refreshStatus()
   if (route.query.mal === 'error') {
     malError.value = `MyAnimeList connect failed: ${route.query.reason || 'unknown error'}`
@@ -225,7 +431,7 @@ onMounted(async () => {
 .sync-account {
   font-family: Georgia, 'Times New Roman', Times, serif;
   font-size: 17px;
-  font-weight: 700;
+  font-weight: 400;
   color: var(--text);
 }
 .sync-dim {
@@ -293,123 +499,17 @@ onMounted(async () => {
   }
 }
 
-/* Compact Grid library (approved prototype, 2026-11-05): cover
-   cards, Editorial rules — serif rest-weight titles, slow cover
-   zoom, ink-block Resume, hairlines, square corners. */
-.pgrid {
-  list-style: none;
+/* Library controls: the shared .frow / .seg patterns carry the
+   styling; this is only the row glue. */
+.lib-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.8rem 1.4rem;
+  margin-bottom: 1.1rem;
+}
+.lib-controls .frow {
+  flex: 1 1 20rem;
   margin: 0;
-  padding: 0;
-  display: grid;
-  gap: 14px;
-  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
-}
-.pcard {
-  position: relative;
-  border: 1px solid var(--line);
-  padding: 6px 6px 8px;
-  display: flex;
-  flex-direction: column;
-  gap: 5px;
-  min-width: 0;
-}
-.pcovwrap {
-  position: relative;
-}
-.pcov {
-  display: block;
-  aspect-ratio: 3 / 4.3;
-  overflow: hidden;
-  background: var(--surface-2, var(--line));
-}
-.pcov img {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  display: block;
-  will-change: transform;
-  backface-visibility: hidden;
-  transform: translateZ(0);
-  transition: transform 1s cubic-bezier(0.22, 0.61, 0.36, 1);
-}
-.pcard:hover .pcov img,
-.pcard:focus-within .pcov img {
-  transform: translateZ(0) scale(1.05);
-}
-.pt {
-  display: block;
-  font-family: Georgia, 'Times New Roman', Times, serif;
-  font-weight: 400;
-  font-size: 0.98rem;
-  letter-spacing: -0.01em;
-  color: var(--text);
-  text-decoration: none;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.pcard:hover .pt,
-.pcard:focus-within .pt {
-  font-style: italic;
-}
-.pm {
-  display: block;
-  font-size: 0.76rem;
-  color: var(--faint);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-.presume {
-  position: absolute;
-  left: 4px;
-  bottom: 4px;
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  text-decoration: none;
-  color: var(--bg);
-  background: var(--fg);
-  border: 0;
-  padding: 0.5em 0.9em;
-}
-.presume:hover {
-  background: color-mix(in srgb, var(--fg) 84%, var(--bg));
-}
-.premove {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  width: 22px;
-  height: 22px;
-  padding: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  font-size: 15px;
-  line-height: 1;
-  color: var(--text);
-  background: var(--bg);
-  border: 1px solid var(--line);
-  border-radius: 0;
-  cursor: pointer;
-  opacity: 0;
-  transition: opacity 0.15s ease;
-}
-.pcard:hover .premove,
-.pcard:focus-within .premove {
-  opacity: 1;
-}
-@media (hover: none) {
-  .premove {
-    opacity: 0.85;
-  }
-}
-@media (max-width: 560px) {
-  .pgrid {
-    gap: 10px;
-    grid-template-columns: repeat(auto-fill, minmax(102px, 1fr));
-  }
 }
 </style>
