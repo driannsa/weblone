@@ -1373,6 +1373,11 @@ details.settings legend {
   display: none;
 }
 @media (max-width: 43.99rem) {
+  /* the fixed bottom tabbar owns the phone's bottom edge; the footer
+     would slide under it and z-fight, so it is desktop-only */
+  .site-footer {
+    display: none;
+  }
   .content-search .search .btn {
     display: none;
   }
