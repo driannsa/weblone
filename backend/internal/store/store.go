@@ -965,6 +965,15 @@ func (s *Store) ListPendingCandidates() ([]*CandidateRow, error) {
 	return out, nil
 }
 
+// UpdateCandidateScore refreshes a pending candidate's score and
+// breakdown (the merge engine's chapter-evidence second pass,
+// silent-merge plan B2). Only pending rows are touched.
+func (s *Store) UpdateCandidateScore(id string, score float64, breakdown string) error {
+	_, err := s.db.Exec(`UPDATE match_candidates SET score=?, breakdown=? WHERE id=? AND state='pending'`,
+		score, breakdown, id)
+	return err
+}
+
 func (s *Store) DecideCandidate(id, state string) error {
 	_, err := s.db.Exec(`UPDATE match_candidates SET state=?, decided_at=? WHERE id=?`,
 		state, time.Now().Unix(), id)

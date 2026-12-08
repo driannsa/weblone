@@ -9,10 +9,13 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"log"
 	"math"
 	"net/http"
+	"os"
 	"regexp"
 	"sort"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -98,7 +101,13 @@ type ScoreBreakdown struct {
 	Chapter int `json:"chapter_set"`
 	Latest  int `json:"latest_chapter"`
 	Kind    int `json:"kind"`
-	Total   int `json:"total"`
+	// Titles is the chapter-title overlap signal (silent-merge
+	// plan B2), added by ScorePairWithChapters: +15 when at least
+	// 3 normalized chapter titles match. CountSim is B3: +5 when
+	// both chapter counts are >=10 and within 10% of each other.
+	Titles   int `json:"chapter_titles"`
+	CountSim int `json:"count_similarity"`
+	Total    int `json:"total"`
 }
 
 func ScorePair(a, b source.Series, aAliases, bAliases map[string]bool, aChapters, bChapters map[float64]bool, aAnilist, bAnilist int64) ScoreBreakdown {
@@ -152,11 +161,23 @@ func ScorePair(a, b source.Series, aAliases, bAliases map[string]bool, aChapters
 		if la > 0 && lb > 0 && math.Abs(la-lb) <= 2 {
 			s.Latest = 10
 		}
+		// B3: similar chapter counts (both substantial, within
+		// 10%) weakly corroborate identity.
+		ca, cb := len(aChapters), len(bChapters)
+		if ca >= 10 && cb >= 10 {
+			hi, lo := ca, cb
+			if lo > hi {
+				hi, lo = lo, hi
+			}
+			if float64(hi-lo)/float64(hi) <= 0.10 {
+				s.CountSim = 5
+			}
+		}
 	}
 	if a.Kind != "" && a.Kind == b.Kind {
 		s.Kind = 5
 	}
-	s.Total = s.Alias + s.Bridge + s.Author + s.Year + s.Chapter + s.Latest + s.Kind
+	s.Total = s.Alias + s.Bridge + s.Author + s.Year + s.Chapter + s.Latest + s.Kind + s.Titles + s.CountSim
 	return s
 }
 
@@ -174,7 +195,7 @@ func maxChapter(m map[float64]bool) float64 {
 
 const (
 	ttlSeriesDetail = 24 * time.Hour
-	ttlCounterpart  = 7 * 24 * time.Hour
+	ttlCounterpart  = 24 * time.Hour
 	ttlBridge       = 30 * 24 * time.Hour
 )
 
@@ -244,7 +265,7 @@ func (e *Engine) IngestSeries(ctx context.Context, ss source.Series) (string, er
 				bestScore, bestID, bestBreak = bs.Total, cand.ID, bs
 			}
 		}
-		if bestID != "" && bestScore >= 80 {
+		if bestID != "" && bestScore >= autoMergeThreshold() {
 			e.store.LinkSourceSeries(rowID, bestID, "auto", float64(bestScore))
 			e.addTitlesAsAliases(bestID, ss, ss.SourceID)
 			if ss.AnilistID != 0 {
@@ -690,6 +711,7 @@ func (e *Engine) SyncSeriesDetail(ctx context.Context, canonicalID string, force
 		}
 	}
 	e.store.SetSync("series", canonicalID, nil)
+	e.maybeRescoreCandidates(ctx)
 }
 
 // preferredCopy picks the display/default copy: per-series "prefer" beats
@@ -818,4 +840,146 @@ func (e *Engine) OrderedVariants(ch *store.ChapterRow, policies map[string]strin
 		out = append(out, ch.Variants...)
 	}
 	return out
+}
+
+// autoMergeThreshold is the ScorePair total at or above which an
+// ingested copy auto-links to an existing canonical (silent-merge
+// plan B5). WEEB_AUTO_MERGE_THRESHOLD overrides it; invalid or
+// out-of-range values fall back to the default 80.
+func autoMergeThreshold() int {
+	v := os.Getenv("WEEB_AUTO_MERGE_THRESHOLD")
+	if v == "" {
+		return 80
+	}
+	n, err := strconv.Atoi(v)
+	if err != nil || n < 1 || n > 100 {
+		return 80
+	}
+	return n
+}
+
+// ChapterTitleOverlap counts distinct normalized chapter titles
+// present on both sides (silent-merge plan B2). Chapter titles
+// ("The Beginning", "vs. Kaido") are far more distinctive than
+// numbers alone: two series sharing several are very likely the
+// same work in two catalogs.
+func ChapterTitleOverlap(aTitles, bTitles []string) int {
+	bset := map[string]bool{}
+	for _, t := range bTitles {
+		if n := textutil.NormalizeTitle(t); n != "" {
+			bset[n] = true
+		}
+	}
+	seen := map[string]bool{}
+	n := 0
+	for _, t := range aTitles {
+		nt := textutil.NormalizeTitle(t)
+		if nt != "" && bset[nt] && !seen[nt] {
+			seen[nt] = true
+			n++
+		}
+	}
+	return n
+}
+
+// ScorePairWithChapters is ScorePair plus the chapter-evidence
+// signals (B2 title overlap). It is used by the second scoring
+// pass, where chapter lists actually exist; ingest-time scoring
+// keeps using ScorePair because chapters are usually unfetched
+// there. Signals are additive only.
+func ScorePairWithChapters(a, b source.Series, aAliases, bAliases map[string]bool,
+	aChapters, bChapters map[float64]bool, aTitles, bTitles []string,
+	aAnilist, bAnilist int64) ScoreBreakdown {
+	s := ScorePair(a, b, aAliases, bAliases, aChapters, bChapters, aAnilist, bAnilist)
+	if ChapterTitleOverlap(aTitles, bTitles) >= 3 {
+		s.Titles = 15
+		s.Total += 15
+	}
+	return s
+}
+
+// chapterEvidence collects one canonical's chapter number set and
+// the chapter titles as a given source presents them (variant
+// labels, falling back to the shared chapter title).
+func (e *Engine) chapterEvidence(canonicalID, sourceID string) (map[float64]bool, []string) {
+	nums := map[float64]bool{}
+	var titles []string
+	chs, err := e.store.GetChapters(canonicalID)
+	if err != nil {
+		return nums, titles
+	}
+	for _, ch := range chs {
+		if ch.Number.Valid {
+			nums[ch.Number.Float64] = true
+		}
+		for _, v := range ch.Variants {
+			if v.SourceID == sourceID {
+				t := v.Label
+				if t == "" {
+					t = ch.Title
+				}
+				if t != "" {
+					titles = append(titles, t)
+				}
+			}
+		}
+	}
+	return nums, titles
+}
+
+// RescoreCandidates is the B2/B3 second pass: pending candidates
+// are re-scored with the chapter evidence that has accumulated
+// since ingest (number sets, title overlap, count similarity).
+// A candidate whose refreshed total reaches the auto-merge
+// threshold is accepted on the spot; otherwise its stored score
+// and breakdown are updated so the review queue shows the
+// chapter-informed number. Fail-soft per candidate.
+func (e *Engine) RescoreCandidates(ctx context.Context) (updated, accepted int) {
+	cands, err := e.store.ListPendingCandidates()
+	if err != nil {
+		return 0, 0
+	}
+	for _, c := range cands {
+		if c.ASeries == nil || c.BSeries == nil || c.ACanonical == "" || c.BCanonical == "" || c.ACanonical == c.BCanonical {
+			continue
+		}
+		aNums, aTitles := e.chapterEvidence(c.ACanonical, c.ASeries.SourceID)
+		bNums, bTitles := e.chapterEvidence(c.BCanonical, c.BSeries.SourceID)
+		if len(aNums) == 0 || len(bNums) == 0 {
+			continue // no chapter evidence yet on one side
+		}
+		aS := source.Series{Title: c.ASeries.Title, Author: c.ASeries.Author, Artist: c.ASeries.Artist,
+			Year: c.ASeries.Year, Kind: c.ASeries.Kind}
+		bS := source.Series{Title: c.BSeries.Title, Author: c.BSeries.Author, Artist: c.BSeries.Artist,
+			Year: c.BSeries.Year, Kind: c.BSeries.Kind}
+		bs := ScorePairWithChapters(aS, bS,
+			e.store.AliasNormsOf(c.ACanonical), e.store.AliasNormsOf(c.BCanonical),
+			aNums, bNums, aTitles, bTitles, 0, 0)
+		raw, _ := json.Marshal(bs)
+		if bs.Total >= autoMergeThreshold() {
+			c.Score = float64(bs.Total)
+			if err := e.AcceptCandidate(c); err == nil {
+				accepted++
+			}
+			continue
+		}
+		if err := e.store.UpdateCandidateScore(c.ID, float64(bs.Total), string(raw)); err == nil {
+			updated++
+		}
+	}
+	return updated, accepted
+}
+
+// maybeRescoreCandidates throttles the second pass to once an
+// hour; it runs at the end of detail syncs, when new chapter
+// evidence is most likely to have landed.
+func (e *Engine) maybeRescoreCandidates(ctx context.Context) {
+	if e.store.Fresh("rescore", "global", time.Hour) {
+		return
+	}
+	e.store.SetSync("rescore", "global", nil)
+	u, a := e.RescoreCandidates(ctx)
+	if u+a > 0 {
+		log.Printf("merge: candidate rescore: %d updated, %d auto-accepted", u, a)
+	}
 }

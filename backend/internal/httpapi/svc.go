@@ -237,6 +237,13 @@ func (s *Server) svcSearch(ctx context.Context, q string, waitDB bool) ([]listIt
 			return nil, err
 		}
 	}
+	{
+		ids := make([]string, 0, len(rows))
+		for _, row := range rows {
+			ids = append(ids, row.ID)
+		}
+		s.kickDiscovery(ids)
+	}
 	nq := textutil.NormalizeTitle(q)
 	out := make([]listItem, 0, len(rows))
 	for _, row := range rows {
@@ -252,6 +259,24 @@ func (s *Server) svcSearch(ctx context.Context, q string, waitDB bool) ([]listIt
 		out = append(out, li)
 	}
 	return out, nil
+}
+
+// kickDiscovery triggers background counterpart discovery +
+// detail sync for up to 2 canonical series per request
+// (silent-merge plan B1): search/browse appearances are the
+// moment a series is known to be wanted, so that is when missing
+// counterparts should be hunted. The rest sync on open.
+func (s *Server) kickDiscovery(ids []string) {
+	seen := map[string]bool{}
+	n := 0
+	for _, id := range ids {
+		if id == "" || seen[id] || n >= 2 {
+			continue
+		}
+		seen[id] = true
+		n++
+		go s.engine.SyncSeriesDetail(context.WithoutCancel(context.Background()), id, false)
+	}
 }
 
 // ---------- browse (WeebCentral-driven filters, merged identity) ----------
@@ -304,6 +329,13 @@ func (s *Server) svcBrowse(ctx context.Context, f source.BrowseFilter) ([]browse
 		}
 		o.Sources = s.sourceIDsOf(cid)
 		out = append(out, o)
+	}
+	{
+		ids := make([]string, 0, len(out))
+		for _, o := range out {
+			ids = append(ids, o.ID)
+		}
+		s.kickDiscovery(ids)
 	}
 	return out, nil
 }
