@@ -52,7 +52,21 @@ func (Source) Priority() int { return 2 }
 
 // ---------- fetching ----------
 
-var mpHTTP = &http.Client{Timeout: 25 * time.Second}
+// Perf plan P1.1: same transport tuning as the shared client
+// (this adapter keeps a private client because it must not
+// inherit the shared client's proxy/retry behaviour verbatim).
+var mpHTTP = &http.Client{
+	Timeout: 25 * time.Second,
+	Transport: &http.Transport{
+		MaxIdleConns:          200,
+		MaxIdleConnsPerHost:   32,
+		MaxConnsPerHost:       64,
+		ForceAttemptHTTP2:     true,
+		TLSHandshakeTimeout:   10 * time.Second,
+		ExpectContinueTimeout: 1 * time.Second,
+		IdleConnTimeout:       90 * time.Second,
+	},
+}
 
 func mpGet(ctx context.Context, path string) (string, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, mpBase+path, nil)

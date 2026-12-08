@@ -128,7 +128,10 @@ func Open(path string) (*Store, error) {
 			return nil, err
 		}
 	}
-	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)")
+	// Perf plan P1.2: WAL + NORMAL sync is the safe/fast pairing
+	// for a cache DB; a 64MB page cache, memory temp store, mmap
+	// reads and a capped journal keep the hot paths off disk.
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=journal_mode(WAL)&_pragma=busy_timeout(5000)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_pragma=cache_size(-64000)&_pragma=temp_store(MEMORY)&_pragma=mmap_size(268435456)&_pragma=journal_size_limit(67108864)")
 	if err != nil {
 		return nil, err
 	}
@@ -139,6 +142,12 @@ func Open(path string) (*Store, error) {
 		}
 	}
 	if err := runMigrations(db); err != nil {
+		db.Close()
+		return nil, err
+	}
+	// Perf plan P1.3: keep planner statistics fresh on open
+	// (cheap at this DB size; the v3 migration also analyzes).
+	if _, err := db.Exec(`ANALYZE`); err != nil {
 		return nil, err
 	}
 	st := &Store{db: db}

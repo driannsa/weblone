@@ -1,10 +1,14 @@
 import { createRouter, createWebHashHistory } from 'vue-router'
 import Home from './views/Home.vue'
-import Browse from './views/Browse.vue'
-import Library from './views/Library.vue'
-import Series from './views/Series.vue'
-import Reader from './views/Reader.vue'
-import Matches from './views/Matches.vue'
+
+// Perf plan P1.9: route-level code splitting. Home stays eager
+// (it is the landing view); every other view loads on first
+// navigation so the initial bundle only carries the shell + Home.
+const Browse = () => import('./views/Browse.vue')
+const Library = () => import('./views/Library.vue')
+const Series = () => import('./views/Series.vue')
+const Reader = () => import('./views/Reader.vue')
+const Matches = () => import('./views/Matches.vue')
 
 export default createRouter({
   history: createWebHashHistory(),
