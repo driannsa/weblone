@@ -7,6 +7,7 @@
     <p class="hint">These source copies scored as likely the same series but not enough to merge automatically. Your decision is remembered — you will not be asked again.</p>
 
     <p v-if="loading" class="status" role="status">Checking…</p>
+    <p v-else-if="forbidden" class="status" role="status">Match review is owner-only on this site. The owner can sign in from the Library.</p>
     <p v-else-if="error" class="error" role="alert">Could not load match candidates.</p>
     <p v-else-if="!items.length" class="status" role="status">No pending matches. The catalog is consistent.</p>
 
@@ -46,13 +47,18 @@ import { pendingMatches, acceptMatch, rejectMatch, px } from '../api.js'
 const items = ref([])
 const loading = ref(true)
 const error = ref(false)
+const forbidden = ref(false)
 
 async function load() {
   loading.value = true
   error.value = false
+  forbidden.value = false
   try {
     items.value = await pendingMatches()
-  } catch { error.value = true } finally { loading.value = false }
+  } catch (e) {
+    if (e && e.status === 403) forbidden.value = true
+    else error.value = true
+  } finally { loading.value = false }
 }
 
 async function decide(m, accept) {

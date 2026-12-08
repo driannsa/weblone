@@ -18,6 +18,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/url"
 	"os"
@@ -58,6 +59,14 @@ type Client struct {
 	// publicURL (WEEB_PUBLIC_URL) is the authoritative public base
 	// for the OAuth redirect URI (§1.2).
 	publicURL string
+	// owner (WEEB_MAL_OWNER) is the MAL username this deployment
+	// serves. OWNER DIRECTIVE 2026-12-08: WeebClone is a
+	// single-user site — MAL exists only so the owner can sync his
+	// own reading. This supersedes the plan's per-account
+	// multi-user model (plan §1 principle 6): when owner is set,
+	// logins by any other MAL account are rejected at the callback
+	// and sessions for any other account are refused everywhere.
+	owner string
 
 	mu       sync.Mutex
 	pendings map[string]*pendingAuth
@@ -73,16 +82,30 @@ func New(st *store.Store, hc *http.Client, engine *merge.Engine) *Client {
 	if hc == nil {
 		hc = http.DefaultClient
 	}
-	return &Client{
+	c := &Client{
 		store:             st,
 		engine:            engine,
 		http:              hc,
 		sessionSecret:     os.Getenv("WEEB_SESSION_SECRET"),
 		sessionSecretPrev: os.Getenv("WEEB_SESSION_SECRET_PREV"),
 		publicURL:         strings.TrimSuffix(os.Getenv("WEEB_PUBLIC_URL"), "/"),
+		owner:             strings.TrimSpace(os.Getenv("WEEB_MAL_OWNER")),
 		id:                os.Getenv("MAL_CLIENT_ID"),
 		secret:            os.Getenv("MAL_CLIENT_SECRET"),
 	}
+	if c.Configured() && c.owner == "" {
+		log.Printf("WARN: WEEB_MAL_OWNER is unset — MAL is NOT owner-locked: any MAL account that finds this site could link and sync. Set WEEB_MAL_OWNER to the owner's MAL username (production: gotthea).")
+	}
+	return c
+}
+
+// Owner returns the configured owner username ("" = not locked).
+func (c *Client) Owner() string { return c.owner }
+
+// isOwner reports whether account is the deployment's owner.
+// With no owner configured (local dev), every account passes.
+func (c *Client) isOwner(account string) bool {
+	return c.owner == "" || strings.EqualFold(account, c.owner)
 }
 
 func (c *Client) Configured() bool { return c.id != "" && c.secret != "" }
@@ -453,14 +476,16 @@ func (c *Client) redirectURI(r *http.Request) string {
 // ---------- MAL sessions ----------
 //
 // The site has no accounts of its own; MyAnimeList is both the
-// identity and the sync target. Logging in IS the MAL OAuth flow:
-// a successful callback stores that visitor's tokens under their
-// own account (links are per-account now) and issues a signed
-// session cookie (HMAC over the account name and an expiry, keyed
-// by the server-only WEEB_SESSION_SECRET). Sync routes act on the
-// session account's link only, so nobody is ever silently
-// operating someone else's MAL. With no secret configured no
-// session can be issued or verified, and the gate fails closed.
+// identity and the sync target — for the site owner only (owner
+// directive 2026-12-08; the token table is keyed per account, but
+// the owner gate in sessionAccount and the callback means only
+// the owner's account can ever be linked or used). Logging in IS
+// the MAL OAuth flow: a successful owner callback stores the
+// owner's tokens and issues a signed session cookie (HMAC over
+// the account name and an expiry, keyed by the server-only
+// WEEB_SESSION_SECRET). Sync routes act on the owner's link only.
+// With no secret configured no session can be issued or verified,
+// and the gate fails closed.
 
 const sessionCookieName = "wc_session"
 const sessionTTL = 90 * 24 * time.Hour
@@ -508,6 +533,13 @@ func (c *Client) sessionAccount(r *http.Request) (string, bool) {
 	}
 	acc, err := base64.RawURLEncoding.DecodeString(parts[0])
 	if err != nil || len(acc) == 0 {
+		return "", false
+	}
+	// Owner gate: a session naming any account other than the
+	// owner is not a session at all on this deployment. This one
+	// check covers every gated route, since they all resolve the
+	// caller through sessionAccount.
+	if !c.isOwner(string(acc)) {
 		return "", false
 	}
 	return string(acc), true
