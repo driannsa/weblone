@@ -1506,8 +1506,33 @@ details.settings legend {
   width: auto;
 }
 
-/* zen / focus mode: fullscreen paged reading on mobile */
+/* zen / focus mode: fullscreen reading on mobile */
 @media (max-width: 43.99rem) {
+  /* long strip runs edge to edge on phones: the strip breaks out
+     of the .wrap gutter (its padding is 1.1rem a side) and pages
+     take the full viewport width */
+  .reader {
+    width: 100vw;
+    margin-left: -1.1rem;
+  }
+  .reader img.page {
+    max-width: none;
+  }
+  /* strip zen: the strip becomes its own fullscreen scroll stage */
+  .reader.zen {
+    position: fixed;
+    inset: 0;
+    z-index: 80;
+    background: #000;
+    margin: 0;
+    padding: 0;
+    overflow-y: auto;
+    display: block;
+  }
+  .reader.zen img.page {
+    width: 100vw;
+    max-width: none;
+  }
   .paged.zen {
     position: fixed;
     inset: 0;
