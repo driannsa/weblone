@@ -158,7 +158,7 @@ func main() {
 	httpapi.BuildDate = buildDate
 
 	httpClient = newHTTPClient()
-	initImgProxy()
+	initImgProxy(cfg)
 
 	// metadata store (docs/MERGE-SOURCE-DESIGN.md §6)
 	dbPath := cfg.dbPath

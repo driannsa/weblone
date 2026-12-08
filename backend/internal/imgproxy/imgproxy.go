@@ -1,7 +1,8 @@
 // Package imgproxy fetches covers/pages from upstream CDNs so
 // clients never touch them directly (FortiGuard-filtered networks).
 // Features:
-//   - byte-capped LRU cache (default 96MB)
+//   - byte-capped LRU cache (default 96MB), backed by an
+//     optional disk tier (P4.5, see diskcache.go)
 //   - singleflight: concurrent requests for the same image share one fetch
 //   - optional downscale (?w=px) via Lanczos, re-encoded as JPEG q82
 //   - immutable long-lived cache headers (URLs are content-addressed)
@@ -30,6 +31,7 @@ var errSaturated = fmt.Errorf("image proxy saturated")
 type Proxy struct {
 	client *http.Client
 	cache  *lruCache
+	disk   *diskCache // nil = disk tier off (P4.5)
 	flight singleflight.Group
 	// sem caps in-flight upstream fetches (§1.3), separate from
 	// singleflight: singleflight dedupes identical URLs, this
@@ -164,13 +166,19 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 	key := fmt.Sprintf("%s|w=%d", raw, width)
 
 	if body, ctype, ok := p.cache.get(key); ok {
-		serveImg(w, body, ctype, true)
+		serveImg(w, body, ctype, "HIT")
 		return
 	}
 
 	v, err, _ := p.flight.Do(key, func() (any, error) {
 		if body, ctype, ok := p.cache.get(key); ok {
-			return [2]any{body, ctype}, nil
+			return [3]any{body, ctype, "HIT"}, nil
+		}
+		// Disk tier (P4.5): a hit promotes the bytes into the
+		// memory LRU, so repeat requests take the fast path.
+		if body, ctype, ok := p.diskGet(key); ok {
+			p.cache.add(key, body, ctype)
+			return [3]any{body, ctype, "DISK"}, nil
 		}
 		select {
 		case p.sem <- struct{}{}:
@@ -183,7 +191,8 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 			return nil, err
 		}
 		p.cache.add(key, body, ctype)
-		return [2]any{body, ctype}, nil
+		p.diskPut(key, body, ctype)
+		return [3]any{body, ctype, "MISS"}, nil
 	})
 	if err == errSaturated {
 		w.Header().Set("Retry-After", "1")
@@ -195,19 +204,15 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, 502, "image unavailable")
 		return
 	}
-	pair := v.([2]any)
-	serveImg(w, pair[0].([]byte), pair[1].(string), false)
+	pair := v.([3]any)
+	serveImg(w, pair[0].([]byte), pair[1].(string), pair[2].(string))
 }
 
-func serveImg(w http.ResponseWriter, body []byte, ctype string, hit bool) {
+func serveImg(w http.ResponseWriter, body []byte, ctype string, cacheStatus string) {
 	w.Header().Set("Content-Type", ctype)
 	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
 	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
-	if hit {
-		w.Header().Set("X-Cache", "HIT")
-	} else {
-		w.Header().Set("X-Cache", "MISS")
-	}
+	w.Header().Set("X-Cache", cacheStatus)
 	w.Write(body)
 }
 

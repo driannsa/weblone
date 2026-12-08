@@ -12,7 +12,12 @@ import (
 
 var imgProxy *imgproxy.Proxy
 
-func initImgProxy() { imgProxy = imgproxy.New(httpClient) }
+func initImgProxy(cfg appConfig) {
+	imgProxy = imgproxy.New(httpClient)
+	// Disk tier (P4.5): fail-soft inside EnableDiskCache, so a
+	// bad cache dir never blocks boot.
+	imgProxy.EnableDiskCache(cfg.imgCacheDir(), cfg.imgCacheMaxBytes())
+}
 
 func imgHandler(w http.ResponseWriter, r *http.Request) { imgProxy.Handler(w, r) }
 

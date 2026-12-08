@@ -141,7 +141,8 @@ func (s *Server) handleMetrics(w http.ResponseWriter, r *http.Request) {
 	w.Write([]byte(s.metrics.render() +
 		resilience.RenderUpstream() +
 		store.RenderDBMetrics() +
-		imgproxy.RenderResize()))
+		imgproxy.RenderResize() +
+		imgproxy.RenderDiskCache()))
 }
 
 // ---------- histograms (perf plan P6.1) ----------

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -38,6 +39,30 @@ func loadConfig() appConfig {
 
 func (c appConfig) malConfigured() bool { return c.malIDSet && c.malSecretSet }
 
+// imgCacheDir resolves the disk image cache directory (perf
+// plan P4.5): an explicit WEEB_IMG_CACHE_DIR wins, otherwise the
+// cache lives beside the catalog DB (<db dir>/imgcache), which
+// on production is inside the existing /data volume mount.
+func (c appConfig) imgCacheDir() string {
+	if d := os.Getenv("WEEB_IMG_CACHE_DIR"); d != "" {
+		return d
+	}
+	return filepath.Join(filepath.Dir(c.dbPath), "imgcache")
+}
+
+// imgCacheMaxBytes resolves the disk image cache cap:
+// WEEB_IMG_CACHE_MAX_MB, default 2048 MB; 0 disables the disk
+// tier. Invalid values are rejected by validate() before boot,
+// so an unparsable value here falls back to the default.
+func (c appConfig) imgCacheMaxBytes() int64 {
+	if raw := os.Getenv("WEEB_IMG_CACHE_MAX_MB"); raw != "" {
+		if n, err := strconv.Atoi(raw); err == nil && n >= 0 {
+			return int64(n) << 20
+		}
+	}
+	return 2048 << 20
+}
+
 func (c appConfig) validate() error {
 	if c.malIDSet != c.malSecretSet {
 		return fmt.Errorf("MAL_CLIENT_ID and MAL_CLIENT_SECRET must be set together (only one is set)")
@@ -65,6 +90,11 @@ func (c appConfig) validate() error {
 		}
 		if len(key) != 32 {
 			return fmt.Errorf("WEEB_TOKEN_ENC_KEY must decode to 32 bytes, got %d", len(key))
+		}
+	}
+	if raw := os.Getenv("WEEB_IMG_CACHE_MAX_MB"); raw != "" {
+		if n, err := strconv.Atoi(raw); err != nil || n < 0 {
+			return fmt.Errorf("WEEB_IMG_CACHE_MAX_MB must be a non-negative integer (megabytes), got %q", raw)
 		}
 	}
 	if u := os.Getenv("WEEB_PUBLIC_URL"); u != "" {

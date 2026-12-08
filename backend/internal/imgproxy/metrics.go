@@ -60,6 +60,40 @@ func observeResize(width int, d time.Duration) {
 	h.count++
 }
 
+// Disk tier counters (perf plan P4.5), same package-global
+// pattern as the resize histogram above.
+var (
+	diskMu        sync.Mutex
+	diskHits      uint64
+	diskMisses    uint64
+	diskWrites    uint64
+	diskEvictions uint64
+)
+
+func recordDiskHit()      { diskMu.Lock(); diskHits++; diskMu.Unlock() }
+func recordDiskMiss()     { diskMu.Lock(); diskMisses++; diskMu.Unlock() }
+func recordDiskWrite()    { diskMu.Lock(); diskWrites++; diskMu.Unlock() }
+func recordDiskEviction() { diskMu.Lock(); diskEvictions++; diskMu.Unlock() }
+
+// RenderDiskCache returns the Prometheus text for the
+// weeb_imgproxy_disk_* counters; empty until the disk tier
+// sees its first event.
+func RenderDiskCache() string {
+	diskMu.Lock()
+	defer diskMu.Unlock()
+	if diskHits+diskMisses+diskWrites+diskEvictions == 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString("# HELP weeb_imgproxy_disk_events_total Disk image cache events by kind.\n")
+	b.WriteString("# TYPE weeb_imgproxy_disk_events_total counter\n")
+	fmt.Fprintf(&b, "weeb_imgproxy_disk_events_total{event=\"hit\"} %d\n", diskHits)
+	fmt.Fprintf(&b, "weeb_imgproxy_disk_events_total{event=\"miss\"} %d\n", diskMisses)
+	fmt.Fprintf(&b, "weeb_imgproxy_disk_events_total{event=\"write\"} %d\n", diskWrites)
+	fmt.Fprintf(&b, "weeb_imgproxy_disk_events_total{event=\"eviction\"} %d\n", diskEvictions)
+	return b.String()
+}
+
 // RenderResize returns the Prometheus text for
 // weeb_imgproxy_resize_seconds{width_bucket}.
 func RenderResize() string {

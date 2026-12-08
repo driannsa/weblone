@@ -85,6 +85,18 @@ manual steps. A rehearsal against a *production* snapshot is
 still outstanding — it needs the backup destination credentials
 that are not yet configured.
 
+## Image cache (P4.5)
+
+The image proxy's disk tier lives at `WEEB_IMG_CACHE_DIR`,
+defaulting to `<dir of WEEB_DB_PATH>/imgcache` — production:
+`/data/imgcache`, inside the existing volume mount, capped at
+`WEEB_IMG_CACHE_MAX_MB` (default 2048). It holds only derived
+data (resized covers/pages) keyed by content-addressed URLs.
+It is always safe to clear: stop nothing, just
+`rm -rf /data/imgcache` (or the configured dir) at any time —
+the cache rebuilds itself from upstream on demand, and the
+running server treats the missing files as ordinary misses.
+
 ## Service objectives and monitoring (§4.3)
 
 Informal SLOs for the single production instance:

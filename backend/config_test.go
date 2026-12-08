@@ -1,6 +1,9 @@
 package main
 
-import "testing"
+import (
+	"path/filepath"
+	"testing"
+)
 
 func TestValidateConfig(t *testing.T) {
 	cases := []struct {
@@ -26,5 +29,54 @@ func TestValidateConfig(t *testing.T) {
 				t.Fatalf("expected no error, got %v", err)
 			}
 		})
+	}
+}
+
+// P4.5: WEEB_IMG_CACHE_MAX_MB must be a non-negative integer;
+// the cache dir derives from the DB path unless overridden.
+func TestImgCacheConfig(t *testing.T) {
+	dbDir := t.TempDir()
+	cfg := appConfig{dbPath: filepath.Join(dbDir, "weeb.db")}
+	for _, tc := range []struct {
+		val     string
+		wantErr bool
+	}{
+		{"", false},
+		{"0", false},
+		{"2048", false},
+		{"-1", true},
+		{"lots", true},
+		{"1.5", true},
+	} {
+		t.Setenv("WEEB_IMG_CACHE_MAX_MB", tc.val)
+		err := cfg.validate()
+		if tc.wantErr && err == nil {
+			t.Fatalf("WEEB_IMG_CACHE_MAX_MB=%q: expected error, got nil", tc.val)
+		}
+		if !tc.wantErr && err != nil {
+			t.Fatalf("WEEB_IMG_CACHE_MAX_MB=%q: expected no error, got %v", tc.val, err)
+		}
+	}
+
+	t.Setenv("WEEB_IMG_CACHE_MAX_MB", "")
+	if got := cfg.imgCacheMaxBytes(); got != 2048<<20 {
+		t.Fatalf("default cap = %d, want %d", got, 2048<<20)
+	}
+	t.Setenv("WEEB_IMG_CACHE_MAX_MB", "0")
+	if got := cfg.imgCacheMaxBytes(); got != 0 {
+		t.Fatalf("zero cap = %d, want 0 (tier disabled)", got)
+	}
+	t.Setenv("WEEB_IMG_CACHE_MAX_MB", "512")
+	if got := cfg.imgCacheMaxBytes(); got != 512<<20 {
+		t.Fatalf("cap = %d, want %d", got, 512<<20)
+	}
+
+	t.Setenv("WEEB_IMG_CACHE_DIR", "")
+	if got := cfg.imgCacheDir(); got != filepath.Join(dbDir, "imgcache") {
+		t.Fatalf("derived dir = %q, want %s", got, filepath.Join(dbDir, "imgcache"))
+	}
+	t.Setenv("WEEB_IMG_CACHE_DIR", "/srv/cache")
+	if got := cfg.imgCacheDir(); got != "/srv/cache" {
+		t.Fatalf("explicit dir = %q, want /srv/cache", got)
 	}
 }

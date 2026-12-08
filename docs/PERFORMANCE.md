@@ -38,6 +38,19 @@ production targets are in `docs/OPERATIONS.md`.
   130.4 ms on a 1600×2200 → 360 px downscale = **1.23×, not the
   hoped 2×** (recorded as measured) — and JPEG quality tiers
   (75 / 82 / 85 by width).
+- **Disk image cache** (P4.5): a disk tier behind the memory
+  LRU storing the same final resized bytes under the same
+  cache key (sha256-sharded files, extension-encoded content
+  type, mtime LRU eviction). Disk hits report `X-Cache: DISK`
+  and promote into memory, so a restart no longer refetches
+  every cover from upstream. Defaults: directory
+  `<dir of WEEB_DB_PATH>/imgcache` (production `/data/imgcache`,
+  inside the existing volume mount), cap 2048 MB
+  (`WEEB_IMG_CACHE_MAX_MB`; 0 disables). Fail-soft: an
+  unusable directory logs one warning and the proxy runs
+  memory-only. Production headroom: the hermes volume has
+  ~31 GB free, so the 2 GB default cap is not a trade against
+  backup space.
 - **Persistent response cache** (P3.1): L1 in-process +
   L2 SQLite `response_cache` (migration v6), 50 MB cap,
   soonest-expiring evicted first.
@@ -75,10 +88,6 @@ production targets are in `docs/OPERATIONS.md`.
   have. The perf plan's own risk note sanctions deferring this;
   revisit if a second writer or real read/write contention
   shows up in the `/metrics` DB histogram.
-- **P4.5 disk image cache — skipped.** The Railway volume is
-  capped at 500 MB and already holds the DB + backups; a disk
-  image tier would evict backup headroom to save resize CPU
-  that the in-memory decoded-image LRU already covers.
 - **Sentry — deferred.** Error tracking stays: structured logs
   + request ids + Prometheus histograms. Adding the Sentry SDK
   (backend + frontend) for a single-operator service was judged
