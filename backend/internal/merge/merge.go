@@ -20,6 +20,8 @@ import (
 	"weebclone/internal/source"
 	"weebclone/internal/store"
 	"weebclone/internal/textutil"
+
+	"golang.org/x/sync/errgroup"
 )
 
 // Engine carries the merge engine's dependencies. It is stateless
@@ -613,8 +615,21 @@ func (e *Engine) SyncSeriesDetail(ctx context.Context, canonicalID string, force
 		}
 	}
 	policies := e.store.GetSeriesPolicy(canonicalID)
-	refreshed := false
-	for _, cp := range copies {
+	// Perf plan P2.3: the upstream fetches (Series + Chapters per
+	// copy) run concurrently — they are independent reads — while
+	// every DB write below stays serialized in copy order, exactly
+	// as the sequential version behaved (including upserting the
+	// detail before the chapter fetch's outcome is applied).
+	type fetched struct {
+		cp     *store.SourceSeriesRow
+		detail *source.Series
+		chs    []source.Chapter
+		err    error // Series fetch failed
+		chErr  error // Chapters fetch failed
+	}
+	results := make([]fetched, len(copies))
+	var g errgroup.Group
+	for i, cp := range copies {
 		if policies[cp.SourceID] == "ignore" {
 			continue
 		}
@@ -622,21 +637,40 @@ func (e *Engine) SyncSeriesDetail(ctx context.Context, canonicalID string, force
 		if src == nil {
 			continue
 		}
-		detail, err := src.Series(ctx, cp.SourceSeriesID)
-		if err != nil {
-			e.store.SetSync("source_series", cp.ID, err)
+		g.Go(func() error {
+			f := fetched{cp: cp}
+			detail, err := src.Series(ctx, cp.SourceSeriesID)
+			if err != nil {
+				f.err = err
+				results[i] = f
+				return nil
+			}
+			detail.SourceID = cp.SourceID
+			detail.SourceSeriesID = cp.SourceSeriesID
+			f.detail = detail
+			f.chs, f.chErr = src.Chapters(ctx, cp.SourceSeriesID)
+			results[i] = f
+			return nil
+		})
+	}
+	_ = g.Wait()
+	refreshed := false
+	for _, f := range results {
+		if f.cp == nil {
+			continue // ignored or unregistered source
+		}
+		cp := f.cp
+		if f.err != nil {
+			e.store.SetSync("source_series", cp.ID, f.err)
 			continue
 		}
-		detail.SourceID = cp.SourceID
-		detail.SourceSeriesID = cp.SourceSeriesID
-		e.store.UpsertSourceSeries(*detail)
-		e.addTitlesAsAliases(canonicalID, *detail, cp.SourceID)
-		chs, err := src.Chapters(ctx, cp.SourceSeriesID)
-		if err != nil {
-			e.store.SetSync("source_series", cp.ID, err)
+		e.store.UpsertSourceSeries(*f.detail)
+		e.addTitlesAsAliases(canonicalID, *f.detail, cp.SourceID)
+		if f.chErr != nil {
+			e.store.SetSync("source_series", cp.ID, f.chErr)
 			continue
 		}
-		if err := e.store.ReplaceSourceVariants(canonicalID, cp.SourceID, cp.SourceSeriesID, chs); err != nil {
+		if err := e.store.ReplaceSourceVariants(canonicalID, cp.SourceID, cp.SourceSeriesID, f.chs); err != nil {
 			e.store.SetSync("source_series", cp.ID, err)
 			continue
 		}

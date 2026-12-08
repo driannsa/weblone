@@ -59,7 +59,7 @@ func TestSvcSearchDetailChapterFlow(t *testing.T) {
 	ctx := context.Background()
 
 	// Cold search: DB empty -> live search -> ingest -> DB hit.
-	items, err := srv.svcSearch(ctx, "Svc Series")
+	items, err := srv.svcSearch(ctx, "Svc Series", false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +69,7 @@ func TestSvcSearchDetailChapterFlow(t *testing.T) {
 	cid := items[0].ID
 
 	// Warm search: served from the DB.
-	items, err = srv.svcSearch(ctx, "Svc")
+	items, err = srv.svcSearch(ctx, "Svc", false)
 	if err != nil || len(items) != 1 {
 		t.Fatalf("warm search = %+v, %v", items, err)
 	}
