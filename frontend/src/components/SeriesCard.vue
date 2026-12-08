@@ -191,13 +191,16 @@ function disarm() {
   letter-spacing: 0.2em;
   text-transform: uppercase;
   text-decoration: none;
-  color: var(--bg);
-  background: var(--fg);
+  /* Cover overlays are pinned to ink/paper in BOTH themes (owner's
+     call, 2026-12-09): on top of cover art they must not invert
+     with the theme the way page chrome does. */
+  color: #f9f8f6;
+  background: #1c1c1c;
   border: 0;
   padding: 0.5em 0.9em;
 }
 :slotted(.presume:hover) {
-  background: color-mix(in srgb, var(--fg) 84%, var(--bg));
+  background: color-mix(in srgb, #1c1c1c 84%, #f9f8f6);
 }
 /* The Library's progress pill: an ink block with tabular
    numerals, top-right of the cover (A3). The round shape is a
@@ -212,8 +215,9 @@ function disarm() {
   font-weight: 500;
   font-variant-numeric: tabular-nums;
   line-height: 1.3;
-  color: var(--bg);
-  background: var(--fg);
+  /* Pinned ink/paper like .presume — see the note there. */
+  color: #f9f8f6;
+  background: #1c1c1c;
   padding: 0.28em 0.75em;
   border-radius: 999px;
 }
