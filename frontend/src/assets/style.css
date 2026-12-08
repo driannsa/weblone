@@ -515,7 +515,7 @@ ol.rows a.row:hover {
 }
 .chips button:hover {
   color: var(--text);
-  border-color: #3a4a5f;
+  border-color: var(--fg);
 }
 .chips button[aria-pressed='true'] {
   background: color-mix(in srgb, var(--accent) 16%, transparent);
@@ -671,7 +671,7 @@ ol.rows a.row:hover {
 }
 .chaphead .tools button:hover {
   color: var(--text);
-  border-color: #3a4a5f;
+  border-color: var(--fg);
 }
 ol.chapters {
   list-style: none;
@@ -1311,7 +1311,7 @@ details.settings legend {
 }
 .pgnum:hover:not([disabled]) {
   color: var(--text);
-  border-color: #3a4a5f;
+  border-color: var(--fg);
 }
 .pgnum[aria-current='page'] {
   background: var(--accent);
@@ -1829,6 +1829,7 @@ h3,
 }
 .kicker h2 {
   font-size: 1.55rem;
+  font-weight: 400;
 }
 .kicker .tag {
   font-family: inherit;
@@ -2203,7 +2204,7 @@ body {
 :focus-visible {
   outline: 2px solid var(--accent, #b33);
   outline-offset: 2px;
-  border-radius: 2px;
+  border-radius: 0;
 }
 
 /* Reader page scrubber (§2.6). */
@@ -2232,7 +2233,7 @@ body {
   background: var(--panel, #16161a);
   color: inherit;
   border: 1px solid var(--line, #333);
-  border-radius: 10px;
+  border-radius: 0;
   padding: 1.25rem 1.5rem;
   max-width: 26rem;
   width: calc(100% - 2rem);
@@ -2245,7 +2246,7 @@ body {
 .help-card kbd {
   border: 1px solid var(--line, #444);
   border-bottom-width: 2px;
-  border-radius: 4px;
+  border-radius: 0;
   padding: 0 0.35rem;
   font-family: inherit;
 }

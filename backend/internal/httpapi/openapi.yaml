@@ -130,6 +130,27 @@ paths:
               schema: { type: array, items: { $ref: '#/components/schemas/BrowseItem' } }
         '400': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
+  /api/library-availability:
+    get:
+      summary: Chapter availability for a batch of library series
+      parameters:
+        - name: ids
+          in: query
+          required: true
+          description: Comma-separated series ids (canonical or source-native), max 200
+          schema: { type: string }
+        - name: after
+          in: query
+          description: Comma-separated chapter ids parallel to ids, each naming that series' last-read chapter; fills nextAfter
+          schema: { type: string }
+      responses:
+        '200':
+          description: Map of requested id to availability; unknown ids are omitted
+          content:
+            application/json:
+              schema:
+                type: object
+                additionalProperties: { $ref: '#/components/schemas/Availability' }
   /api/series/{id}:
     get:
       summary: Series detail with a page of the merged chapter list
@@ -465,6 +486,25 @@ components:
         origin: { type: string, enum: [primary, fill] }
         chosen_variant_id: { type: string }
         variants: { type: array, items: { $ref: '#/components/schemas/Variant' } }
+    AvailabilityChapter:
+      type: object
+      properties:
+        id: { type: string }
+        label: { type: string }
+        number: { type: number }
+        chosen_variant_id: { type: string }
+    AvailabilityNext:
+      type: object
+      properties:
+        id: { type: string }
+        label: { type: string }
+    Availability:
+      type: object
+      properties:
+        total: { type: integer }
+        latestLabel: { type: string }
+        nextAfter: { $ref: '#/components/schemas/AvailabilityNext' }
+        chapters: { type: array, items: { $ref: '#/components/schemas/AvailabilityChapter' } }
     ChapterPage:
       type: object
       properties:

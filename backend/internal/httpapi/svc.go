@@ -534,6 +534,105 @@ func (s *Server) svcSeriesChapters(ctx context.Context, id string, offset, limit
 	}, nil
 }
 
+// ---------- library availability ----------
+
+type availabilityChapterOut struct {
+	ID              string   `json:"id"`
+	Label           string   `json:"label"`
+	Number          *float64 `json:"number,omitempty"`
+	ChosenVariantID string   `json:"chosen_variant_id"`
+}
+
+type availabilityNextOut struct {
+	ID    string `json:"id"`
+	Label string `json:"label"`
+}
+
+// availabilityOut is one series' entry in the
+// /api/library-availability response. Chapters is the visible
+// chapter list (newest first, the catalog order) in the compact
+// shape the Library needs to place its local read set and
+// resume pointer against the catalog: the client's read set is
+// a flat chapter-id set with no series grouping, so exact
+// unread counts are only computable against this list.
+type availabilityOut struct {
+	Total       int                      `json:"total"`
+	LatestLabel string                   `json:"latestLabel"`
+	NextAfter   *availabilityNextOut     `json:"nextAfter,omitempty"`
+	Chapters    []availabilityChapterOut `json:"chapters"`
+}
+
+// svcLibraryAvailability reports, per requested series id, the
+// chapters the catalog already holds — store-only, no upstream
+// sync: a series the catalog has never seen is omitted from the
+// result and the caller degrades to progress-only captions.
+// Visibility and labels follow svcSeriesDetail (a chapter whose
+// variants all sit in ignored sources is hidden; the label is
+// the chosen variant's, falling back to the chapter number).
+// after optionally maps a requested id to a chapter the caller
+// read last (canonical or chosen-variant id); nextAfter then
+// names the visible chapter that follows it in reading order.
+func (s *Server) svcLibraryAvailability(ids []string, after map[string]string) map[string]*availabilityOut {
+	out := map[string]*availabilityOut{}
+	for _, id := range ids {
+		canonicalID := s.resolveCanonicalID(id)
+		if canonicalID == "" {
+			continue
+		}
+		chapters, err := s.store.GetChapters(canonicalID)
+		if err != nil {
+			continue
+		}
+		policies := s.store.GetSeriesPolicy(canonicalID)
+		entry := &availabilityOut{Chapters: []availabilityChapterOut{}}
+		for _, ch := range chapters {
+			visible := false
+			for _, v := range ch.Variants {
+				if policies[v.SourceID] != "ignore" {
+					visible = true
+					break
+				}
+			}
+			if !visible {
+				continue
+			}
+			co := availabilityChapterOut{ID: ch.ID}
+			if chosen := s.engine.ChooseVariant(ch, policies); chosen != nil {
+				co.ChosenVariantID = chosen.ID
+				co.Label = chosen.Label
+			}
+			if co.Label == "" && ch.Number.Valid {
+				co.Label = "Chapter " + strconv.FormatFloat(ch.Number.Float64, 'f', -1, 64)
+			}
+			if ch.Number.Valid {
+				n := ch.Number.Float64
+				co.Number = &n
+			}
+			entry.Chapters = append(entry.Chapters, co)
+		}
+		entry.Total = len(entry.Chapters)
+		if entry.Total > 0 {
+			entry.LatestLabel = entry.Chapters[0].Label
+		}
+		if anchor := after[id]; anchor != "" {
+			// The list is newest-first, so the chapter that
+			// follows the anchor in reading order sits one
+			// slot earlier in the slice.
+			for i, co := range entry.Chapters {
+				if co.ID == anchor || co.ChosenVariantID == anchor {
+					if i > 0 {
+						next := entry.Chapters[i-1]
+						entry.NextAfter = &availabilityNextOut{ID: next.ID, Label: next.Label}
+					}
+					break
+				}
+			}
+		}
+		out[id] = entry
+	}
+	return out
+}
+
 // ---------- chapter reading ----------
 
 // readChapterVariants reads a chapter trying its variants in

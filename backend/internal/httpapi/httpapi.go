@@ -351,6 +351,40 @@ func (s *Server) Handler() http.Handler {
 		writeJSON(w, page)
 	})
 
+	// Library availability: one batch call reports the chapter
+	// list the catalog already holds for up to 200 series, so
+	// the Library can caption every card with last-read / next /
+	// unread counts without a per-series detail fetch. Unknown
+	// ids are omitted from the result map; ids may be canonical
+	// or source-native. The optional after parameter is a csv
+	// parallel to ids naming each series' last-read chapter.
+	mux.HandleFunc("GET /api/library-availability", func(w http.ResponseWriter, r *http.Request) {
+		q := r.URL.Query()
+		var ids []string
+		seen := map[string]bool{}
+		for _, id := range strings.Split(q.Get("ids"), ",") {
+			id = strings.TrimSpace(id)
+			if id == "" || seen[id] {
+				continue
+			}
+			seen[id] = true
+			ids = append(ids, id)
+			if len(ids) >= 200 {
+				break
+			}
+		}
+		after := map[string]string{}
+		if raw := q.Get("after"); raw != "" {
+			parts := strings.Split(raw, ",")
+			for i, id := range ids {
+				if i < len(parts) {
+					after[id] = strings.TrimSpace(parts[i])
+				}
+			}
+		}
+		writeJSON(w, s.svcLibraryAvailability(ids, after))
+	})
+
 	// Page alternates (silent-merge plan A4 step 1): when a page
 	// image fails in the Reader, it asks here for the same page
 	// from the chapter's other variants and swaps silently.
