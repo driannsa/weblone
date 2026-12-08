@@ -69,7 +69,15 @@ export const rejectMatch = id => post(`/api/matches/${encodeURIComponent(id)}/re
 
 export const hot = (sort = 'weekly_views') => api(`/api/hot?sort=${sort}`)
 export const latest = (page = 1) => api(`/api/latest/${page}`)
-export const quickSearch = q => api(`/api/search?q=${encodeURIComponent(q)}`)
+// Perf plan P2.1: the search box asks the local index first
+// (wait=db — instant, never touches an upstream); only when the
+// index has nothing does it refetch with wait=all, which grows
+// the index from live sources.
+export const quickSearch = async q => {
+  const db = await api(`/api/search?wait=db&q=${encodeURIComponent(q)}`)
+  if (db && db.length) return db
+  return api(`/api/search?q=${encodeURIComponent(q)}`)
+}
 export const genres = () => api('/api/genres')
 export const series = id => api(`/api/series/${encodeURIComponent(id)}`)
 export const chapter = id => api(`/api/chapter/${encodeURIComponent(id)}`)

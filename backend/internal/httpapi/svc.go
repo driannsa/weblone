@@ -11,12 +11,14 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
-	"sync"
+	"time"
 
 	"weebclone/internal/source"
 	"weebclone/internal/sources/weebcentral"
 	"weebclone/internal/store"
 	"weebclone/internal/textutil"
+
+	"golang.org/x/sync/errgroup"
 )
 
 type listItem struct {
@@ -195,35 +197,39 @@ func (s *Server) svcLatest(ctx context.Context, page int) ([]updateOut, error) {
 
 // ---------- search ----------
 
-func (s *Server) svcSearch(ctx context.Context, q string) ([]listItem, error) {
+// svcSearch serves ?wait=db|all (perf plan P2.1). wait=db returns
+// whatever the local index already has — possibly nothing — and
+// never touches an upstream; the frontend search box uses it for
+// an instant first paint, then refetches with wait=all. wait=all
+// (the default) grows the index on a miss: every source is
+// live-searched concurrently under a 5s budget, gated by the
+// per-source upstream limiter (§1.3); a source that is over
+// budget or fails contributes nothing (fail-soft).
+func (s *Server) svcSearch(ctx context.Context, q string, waitDB bool) ([]listItem, error) {
 	rows, err := s.store.SearchSeries(q)
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 {
-		// Grow the index: live-search every source concurrently
-		// (§2.3 — the cold path used to pay each source's latency
-		// in sequence), ingest, search again. Each source is gated
-		// by the per-source upstream limiter (§1.3); a source that
-		// is over budget or fails contributes nothing (fail-soft).
-		var wg sync.WaitGroup
+	if len(rows) == 0 && !waitDB {
+		liveCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+		var g errgroup.Group
 		for _, src := range source.ByPriority() {
 			if !s.upstreamAllow(src.ID()) {
 				continue
 			}
-			wg.Add(1)
-			go func(src source.Source) {
-				defer wg.Done()
-				hits, err := src.Search(ctx, q)
+			g.Go(func() error {
+				hits, err := src.Search(liveCtx, q)
 				if err != nil {
-					return
+					return nil // fail-soft: this source contributes nothing
 				}
 				for _, h := range hits {
-					s.engine.IngestSeries(ctx, h)
+					s.engine.IngestSeries(liveCtx, h)
 				}
-			}(src)
+				return nil
+			})
 		}
-		wg.Wait()
+		_ = g.Wait()
+		cancel()
 		rows, err = s.store.SearchSeries(q)
 		if err != nil {
 			return nil, err
