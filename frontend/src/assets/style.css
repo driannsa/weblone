@@ -856,6 +856,55 @@ details.settings legend {
   min-height: 55vh;
   background: #10141b;
 }
+/* A page that failed even after its alternate swap hides its
+   img; the retry plate below takes its box (item 3). */
+.reader img.page.page-failed {
+  display: none;
+}
+/* Failed strip page: the M1 plate treatment in the reader's
+   always-dark idiom — a hairline-framed box where the page
+   belongs, the page figure in serif, a small-caps retry label.
+   With known dimensions the box is the page's aspect ratio;
+   without them it takes the pending min-height. */
+.pageplate {
+  position: relative;
+  display: block;
+  width: 100%;
+  max-width: 52rem;
+  min-height: 55vh;
+  padding: 0;
+  background: #10141b;
+  border: 0;
+  border-radius: 0;
+  cursor: pointer;
+}
+.pageplate.has-dim {
+  min-height: 0;
+}
+.pageplate-frame {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid #1c222d;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  text-align: center;
+}
+.pageplate-label {
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #8a8f98;
+}
+.pageplate-title {
+  font-family: Georgia, 'Times New Roman', serif;
+  font-size: 1.05rem;
+  color: #e8e6df;
+}
 /* chapter change: a short fade-rise so flowing into the next
    chapter (buttons or overscroll) feels like a transition,
    not a cut */
@@ -1518,7 +1567,7 @@ details.settings legend {
   position: absolute;
   top: 0;
   bottom: 4.5rem;
-  width: 28%;
+  width: 40%;
   background: transparent;
   border: 0;
   cursor: pointer;
@@ -1543,8 +1592,8 @@ details.settings legend {
   text-align: center;
 }
 .tapzone.mid {
-  left: 28%;
-  right: 28%;
+  left: 40%;
+  right: 40%;
   width: auto;
 }
 
@@ -1560,6 +1609,9 @@ details.settings legend {
   .reader img.page {
     max-width: none;
   }
+  .reader .pageplate {
+    max-width: none;
+  }
   /* strip zen: the strip becomes its own fullscreen scroll stage */
   .reader.zen {
     position: fixed;
@@ -1572,6 +1624,10 @@ details.settings legend {
     display: block;
   }
   .reader.zen img.page {
+    width: 100vw;
+    max-width: none;
+  }
+  .reader.zen .pageplate {
     width: 100vw;
     max-width: none;
   }
@@ -1606,8 +1662,8 @@ details.settings legend {
     bottom: 0;
   }
   .paged.zen .tapzone.mid {
-    left: 30%;
-    right: 30%;
+    left: 40%;
+    right: 40%;
     width: auto;
   }
   .zen-top,
