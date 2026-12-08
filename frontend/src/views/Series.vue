@@ -1,0 +1,204 @@
+<template>
+  <div v-if="error" class="error" role="alert">Could not load. Check your connection and try again.</div>
+  <template v-else-if="s">
+    <RouterLink class="back" to="/">&larr; All manga</RouterLink>
+    <div class="shead">
+      <img class="cover" :src="px(s.cover, 420)" :alt="`Cover of ${s.title}`"
+           width="160" height="229" decoding="async" fetchpriority="high">
+      <div class="shead-main">
+        <h1>{{ s.title }}</h1>
+        <p v-if="otherAliases.length" class="aka">Also known as: {{ otherAliases.join(' · ') }}</p>
+        <dl class="meta">
+          <div v-if="s.author"><dt>Author</dt><dd>{{ s.author }}</dd></div>
+          <div><dt>Chapters</dt><dd>{{ s.chapters.length }}</dd></div>
+        </dl>
+        <ul v-if="s.tags.length" class="tags" aria-label="Genres">
+          <li v-for="t in shownTags" :key="t">{{ t }}</li>
+          <li v-if="s.tags.length > tagLimit" class="tagmore">
+            <button type="button" class="linkbtn" @click="tagsExpanded = !tagsExpanded"
+                    :aria-expanded="tagsExpanded">
+              {{ tagsExpanded ? 'Show less' : `+${s.tags.length - tagLimit} more` }}
+            </button>
+          </li>
+        </ul>
+        <div class="actions">
+          <RouterLink v-if="cont" class="btn btn-sm" :to="`/chapter/${cont.chapterId}`"
+                      @pointerenter="armChapter(cont.chapterId)" @pointerleave="disarmChapter"
+                      @focus="prefetchChapter(cont.chapterId)" @pointerdown="prefetchChapter(cont.chapterId)">
+            ▶ Continue: {{ cont.label }}
+          </RouterLink>
+          <RouterLink v-else-if="firstChapter" class="btn btn-sm" :to="`/chapter/${firstChapter.id}`"
+                      @pointerenter="armChapter(firstChapter.id)" @pointerleave="disarmChapter"
+                      @focus="prefetchChapter(firstChapter.id)" @pointerdown="prefetchChapter(firstChapter.id)">
+            ▶ Start reading
+          </RouterLink>
+          <button class="btn btn-sm" :class="marked ? 'btn-ghost' : ''"
+                  :aria-pressed="marked" @click="toggleBM">
+            {{ marked ? '✓ Saved' : '＋ Bookmark' }}
+          </button>
+        </div>
+      </div>
+    </div>
+    <p v-if="s.description" class="desc">{{ s.description }}</p>
+
+    <section v-if="s.sources && s.sources.length" class="block" aria-labelledby="src-h">
+      <div class="kicker">
+        <span class="tag">Sources</span>
+        <h2 id="src-h">Where chapters come from</h2>
+      </div>
+      <ul class="srclist">
+        <li v-for="src in s.sources" :key="src.source">
+          <span class="srcname">{{ src.name }}</span>
+          <span class="srcmeta">{{ src.chapter_count }} chapters</span>
+          <label class="srcpol">Use
+            <select :value="src.policy" :aria-label="`How to use ${src.name} for this series`"
+                    @change="changePolicy(src, $event.target.value)">
+              <option value="fill">Fill gaps</option>
+              <option value="prefer">Prefer</option>
+              <option value="ignore">Ignore</option>
+            </select>
+          </label>
+        </li>
+      </ul>
+    </section>
+
+    <div class="chaphead">
+      <h2>Chapters</h2>
+      <p>{{ s.chapters.length }} total</p>
+      <div class="tools tools-compact">
+        <button @click="asc = !asc" :aria-pressed="asc" :title="asc ? 'Newest first' : 'Oldest first'">
+          {{ asc ? '↓ New' : '↑ Old' }}
+        </button>
+        <label class="perpage">Per page
+          <select v-model.number="chapPerPage">
+            <option :value="20">20</option><option :value="50">50</option>
+            <option :value="100">100</option><option :value="9999">All</option>
+          </select></label>
+      </div>
+    </div>
+    <ol class="chapters">
+      <li v-for="(c, i) in pagedChapters" :key="c.id">
+        <RouterLink :to="`/chapter/${c.id}`" :class="{ read: store.read[c.id] }"
+                    @pointerenter="armChapter(c.id)" @pointerleave="disarmChapter"
+                    @focus="prefetchChapter(c.id)" @pointerdown="prefetchChapter(c.id)">
+          <span class="idx">{{ String(asc ? chapOffset + i + 1 : s.chapters.length - (chapOffset + i)).padStart(2, '0') }}</span>
+          {{ c.label || `Chapter ${asc ? chapOffset + i + 1 : s.chapters.length - (chapOffset + i)}` }}
+          <span v-if="c.origin === 'fill'" class="srcbadge">{{ chosenSourceName(c) }} only</span>
+          <span v-else-if="c.variants && c.variants.length > 1" class="srcbadge">{{ c.variants.length }} sources</span>
+          <span v-if="store.read[c.id]" class="done" aria-label="read">✓</span>
+        </RouterLink>
+      </li>
+    </ol>
+    <nav v-if="chapPageCount > 1" class="pager" aria-label="Chapter pages">
+      <button class="btn btn-ghost btn-sm" :disabled="chapPage <= 1" @click="chapPage--">← Prev</button>
+      <span class="pginfo" role="status">{{ chapPage }} / {{ chapPageCount }}</span>
+      <button class="btn btn-ghost btn-sm" :disabled="chapPage >= chapPageCount" @click="chapPage++">Next →</button>
+    </nav>
+
+    <section v-if="simLoading || similarList.length" class="block" aria-labelledby="sim-h">
+      <div class="kicker">
+        <span class="tag">Related</span>
+        <h2 id="sim-h">You may also like</h2>
+      </div>
+      <p v-if="simLoading" class="status" role="status">Finding similar manga…</p>
+      <ul v-else class="grid">
+        <SeriesCard v-for="c in similarList" :key="c.id" :s="c" />
+      </ul>
+    </section>
+  </template>
+  <template v-else>
+    <p class="vh" role="status">Loading series…</p>
+    <div class="skel-detail" aria-hidden="true">
+      <span class="skel-cover"></span>
+      <span class="skel-line skel-title"></span>
+      <span class="skel-line skel-meta"></span>
+      <span class="skel-line"></span>
+      <span class="skel-line short"></span>
+    </div>
+  </template>
+</template>
+
+<script setup>
+import { ref, computed, watch } from 'vue'
+import { seriesDetail, invalidateSeries, prefetchChapter, px, similar, clearPicksCache, setSourcePolicy } from '../api.js'
+import { store, toggleBookmark } from '../store.js'
+import SeriesCard from '../components/SeriesCard.vue'
+
+const props = defineProps({ id: { type: String, required: true } })
+const s = ref(null)
+const error = ref(false)
+const asc = ref(false)
+const chapPage = ref(1)
+const tagsExpanded = ref(false)
+const tagLimit = 6
+const similarList = ref([])
+const simLoading = ref(false)
+
+const marked = computed(() => !!store.library[props.id])
+const cont = computed(() => store.progress[props.id])
+const chapPerPage = computed({
+  get: () => store.chapPerPage,
+  set: v => { store.chapPerPage = v },
+})
+const shownTags = computed(() =>
+  tagsExpanded.value ? s.value.tags : s.value.tags.slice(0, tagLimit))
+const firstChapter = computed(() =>
+  s.value && s.value.chapters.length ? s.value.chapters[s.value.chapters.length - 1] : null)
+const ordered = computed(() => {
+  if (!s.value) return []
+  const chs = [...s.value.chapters]
+  return asc.value ? chs : chs.reverse()
+})
+const chapPageCount = computed(() =>
+  Math.max(1, Math.ceil(ordered.value.length / chapPerPage.value)))
+const chapOffset = computed(() => (chapPage.value - 1) * chapPerPage.value)
+const pagedChapters = computed(() =>
+  ordered.value.slice(chapOffset.value, chapOffset.value + chapPerPage.value))
+
+const otherAliases = computed(() =>
+  (s.value?.aliases || []).filter(a => a !== s.value.title).slice(0, 4))
+
+// Chapter metadata prefetch on hover intent (90ms dwell), same as the cards.
+let chTimer = null
+function armChapter(id) { clearTimeout(chTimer); chTimer = setTimeout(() => prefetchChapter(id), 90) }
+function disarmChapter() { clearTimeout(chTimer) }
+
+function chosenSourceName(c) {
+  const v = (c.variants || []).find(v => v.id === c.chosen_variant_id)
+  return v ? v.source_name : ''
+}
+
+async function changePolicy(src, mode) {
+  try {
+    await setSourcePolicy(props.id, src.source, mode)
+    invalidateSeries(props.id)
+    s.value = await seriesDetail(props.id)
+  } catch { /* keep the old rendering on failure */ }
+}
+
+function toggleBM() {
+  toggleBookmark({ id: s.value.id, title: s.value.title, cover: s.value.cover, tags: s.value.tags })
+  clearPicksCache()
+}
+
+async function load() {
+  s.value = null
+  error.value = false
+  chapPage.value = 1
+  tagsExpanded.value = false
+  similarList.value = []
+  try {
+    s.value = await seriesDetail(props.id)
+    simLoading.value = true
+    try {
+      similarList.value = await similar(s.value)
+    } finally {
+      simLoading.value = false
+    }
+  } catch { error.value = true }
+}
+
+watch(() => props.id, load, { immediate: true })
+watch(chapPerPage, () => { chapPage.value = 1 })
+watch(asc, () => { chapPage.value = 1 })
+</script>
