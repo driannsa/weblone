@@ -52,22 +52,29 @@ type Server struct {
 	// limSource caps outbound upstream calls per source (§1.3):
 	// 10 req/s sustained, burst 20.
 	limSource *ratelimit.Limiter
+
+	// pagesCache memoizes variant page lists for 10 minutes
+	// (silent-merge plan A4): the alternates endpoint and the
+	// nightly probe would otherwise refetch lists constantly.
+	pagesMu    sync.Mutex
+	pagesCache map[string]pagesEntry
 }
 
 func New(st *store.Store, engine *merge.Engine, wc *weebcentral.Source, img http.HandlerFunc, malClient *mal.Client) *Server {
 	return &Server{
-		store:     st,
-		engine:    engine,
-		wc:        wc,
-		img:       img,
-		mal:       malClient,
-		logger:    slog.Default(),
-		origins:   allowedOrigins(),
-		metrics:   newMetrics(),
-		limRead:   ratelimit.New(envInt("WEEB_RATE_READ_PER_MIN", 120), 40),
-		limWrite:  ratelimit.New(envInt("WEEB_RATE_WRITE_PER_MIN", 30), 10),
-		limImg:    ratelimit.New(envInt("WEEB_RATE_IMG_PER_MIN", 300), 100),
-		limSource: ratelimit.New(600, 20),
+		store:      st,
+		engine:     engine,
+		wc:         wc,
+		img:        img,
+		mal:        malClient,
+		logger:     slog.Default(),
+		origins:    allowedOrigins(),
+		metrics:    newMetrics(),
+		limRead:    ratelimit.New(envInt("WEEB_RATE_READ_PER_MIN", 120), 40),
+		limWrite:   ratelimit.New(envInt("WEEB_RATE_WRITE_PER_MIN", 30), 10),
+		limImg:     ratelimit.New(envInt("WEEB_RATE_IMG_PER_MIN", 300), 100),
+		limSource:  ratelimit.New(600, 20),
+		pagesCache: map[string]pagesEntry{},
 	}
 }
 
@@ -287,6 +294,23 @@ func (s *Server) Handler() http.Handler {
 			return
 		}
 		writeJSON(w, d)
+	})
+
+	// Page alternates (silent-merge plan A4 step 1): when a page
+	// image fails in the Reader, it asks here for the same page
+	// from the chapter's other variants and swaps silently.
+	mux.HandleFunc("GET /api/chapter/{id}/page/{n}/alternates", func(w http.ResponseWriter, r *http.Request) {
+		n, err := strconv.Atoi(r.PathValue("n"))
+		if err != nil || n < 0 {
+			writeErrR(w, r, 400, "invalid page index")
+			return
+		}
+		alts, err := s.svcPageAlternates(r.Context(), r.PathValue("id"), n)
+		if err != nil {
+			writeErrR(w, r, 404, "chapter not found")
+			return
+		}
+		writeJSON(w, map[string]any{"alternates": alts})
 	})
 
 	mux.HandleFunc("GET /api/chapter/{id}", func(w http.ResponseWriter, r *http.Request) {

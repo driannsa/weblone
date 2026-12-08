@@ -50,6 +50,9 @@ async function postBody(path, body) {
  * key-gate design is cleaned up here; nothing reads it
  * anymore.) */
 try { localStorage.removeItem('wc_mal_key') } catch { /* ignore */ }
+// Silent-merge A4: alternate upstream URLs for one page of a
+// chapter (from its other variants), for silent in-reader swaps.
+export const pageAlternates = (chapterId, n) => api(`/api/chapter/${chapterId}/page/${n}/alternates`)
 export const malStatus = () => api('/api/mal/status')
 export const malList = () => api('/api/mal/list')
 export const malUpdate = (malId, fields) => postBody('/api/mal/update', { mal_id: malId, ...fields })

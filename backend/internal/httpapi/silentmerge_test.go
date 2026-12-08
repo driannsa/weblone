@@ -350,3 +350,28 @@ func TestDiscoveryKickOnAppearance(t *testing.T) {
 	}
 	t.Fatal("background sync never landed after kickDiscovery")
 }
+
+// A4 step 1: the alternates endpoint returns the same page from
+// the chapter's other variants (up to 3), in read order.
+func TestPageAlternates(t *testing.T) {
+	ps := pageServer(t)
+	defer ps.Close()
+	srv, cid := scenSetup(t, ps.URL, []float64{1}, []float64{1})
+	ch := chapterByNumber(t, srv, cid, 1)
+	alts, err := srv.svcPageAlternates(context.Background(), ch.ID, 1)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(alts) != 2 {
+		t.Fatalf("alternates = %v, want 2 (one per variant)", alts)
+	}
+	if !strings.Contains(alts[0], "/fakea/") || !strings.Contains(alts[1], "/fakeb/") {
+		t.Fatalf("alternates order = %v, want A then B", alts)
+	}
+	if !strings.HasSuffix(alts[0], "/2.jpg") {
+		t.Fatalf("alternate = %s, want page index 1 (2.jpg)", alts[0])
+	}
+	if _, err := srv.svcPageAlternates(context.Background(), "nope", 0); err == nil {
+		t.Fatal("unknown chapter: expected error")
+	}
+}

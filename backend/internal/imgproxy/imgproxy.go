@@ -17,6 +17,7 @@ import (
 	"net/http"
 	"net/url"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
@@ -190,7 +191,8 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err != nil {
-		writeErr(w, 502, "image proxy failed")
+		// C3: one stable JSON shape for a dead image.
+		writeErr(w, 502, "image unavailable")
 		return
 	}
 	pair := v.([2]any)
@@ -209,7 +211,48 @@ func serveImg(w http.ResponseWriter, body []byte, ctype string, hit bool) {
 	w.Write(body)
 }
 
+// fetchAndResize fetches with ONE retry (silent-merge plan C3):
+// a 5xx or transport failure waits 500ms and tries once more —
+// CDN blips should not become broken pages. Outcomes feed the
+// per-host failure tracker used to order page alternates.
 func (p *Proxy) fetchAndResize(raw string, width int) ([]byte, string, error) {
+	body, ctype, err := p.fetchOnce(raw, width)
+	if err == nil {
+		recordHostResult(hostOf(raw), true)
+		return body, ctype, nil
+	}
+	if !retryableFetchErr(err) {
+		recordHostResult(hostOf(raw), false)
+		return nil, "", err
+	}
+	time.Sleep(500 * time.Millisecond)
+	body, ctype, err = p.fetchOnce(raw, width)
+	recordHostResult(hostOf(raw), err == nil)
+	return body, ctype, err
+}
+
+func hostOf(raw string) string {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return ""
+	}
+	return u.Host
+}
+
+// retryableFetchErr: 5xx statuses and transport errors retry;
+// 4xx (gone, forbidden) does not — retrying cannot help.
+func retryableFetchErr(err error) bool {
+	if err == nil {
+		return false
+	}
+	if strings.HasPrefix(err.Error(), "status ") {
+		code, _ := strconv.Atoi(strings.TrimPrefix(err.Error(), "status "))
+		return code >= 500
+	}
+	return true
+}
+
+func (p *Proxy) fetchOnce(raw string, width int) ([]byte, string, error) {
 	req, _ := http.NewRequest("GET", raw, nil)
 	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
 	// MangaPill's CDN hotlink-protects its images: no Referer, no image.
