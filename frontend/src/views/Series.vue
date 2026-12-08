@@ -3,37 +3,60 @@
   <template v-else-if="s">
     <RouterLink class="back" to="/">&larr; All manga</RouterLink>
     <div class="shead">
-      <img class="cover" :src="px(s.cover, 420)" :alt="`Cover of ${s.title}`"
-           width="160" height="229" decoding="async" fetchpriority="high">
+      <img
+        class="cover"
+        :src="px(s.cover, 420)"
+        :alt="`Cover of ${s.title}`"
+        width="160"
+        height="229"
+        decoding="async"
+        fetchpriority="high"
+      />
       <div class="shead-main">
         <h1>{{ s.title }}</h1>
         <p v-if="otherAliases.length" class="aka">Also known as: {{ otherAliases.join(' · ') }}</p>
         <dl class="meta">
-          <div v-if="s.author"><dt>Author</dt><dd>{{ s.author }}</dd></div>
-          <div><dt>Chapters</dt><dd>{{ chapterTotal }}</dd></div>
+          <div v-if="s.author">
+            <dt>Author</dt>
+            <dd>{{ s.author }}</dd>
+          </div>
+          <div>
+            <dt>Chapters</dt>
+            <dd>{{ chapterTotal }}</dd>
+          </div>
         </dl>
         <ul v-if="s.tags.length" class="tags" aria-label="Genres">
           <li v-for="t in shownTags" :key="t">{{ t }}</li>
           <li v-if="s.tags.length > tagLimit" class="tagmore">
-            <button type="button" class="linkbtn" @click="tagsExpanded = !tagsExpanded"
-                    :aria-expanded="tagsExpanded">
+            <button type="button" class="linkbtn" @click="tagsExpanded = !tagsExpanded" :aria-expanded="tagsExpanded">
               {{ tagsExpanded ? 'Show less' : `+${s.tags.length - tagLimit} more` }}
             </button>
           </li>
         </ul>
         <div class="actions">
-          <RouterLink v-if="cont" class="btn btn-sm" :to="`/chapter/${cont.chapterId}`"
-                      @pointerenter="armChapter(cont.chapterId)" @pointerleave="disarmChapter"
-                      @focus="prefetchChapter(cont.chapterId)" @pointerdown="prefetchChapter(cont.chapterId)">
+          <RouterLink
+            v-if="cont"
+            class="btn btn-sm"
+            :to="`/chapter/${cont.chapterId}`"
+            @pointerenter="armChapter(cont.chapterId)"
+            @pointerleave="disarmChapter"
+            @focus="prefetchChapter(cont.chapterId)"
+            @pointerdown="prefetchChapter(cont.chapterId)"
+          >
             ▶ Continue: {{ cont.label }}
           </RouterLink>
-          <RouterLink v-else-if="firstChapter" class="btn btn-sm" :to="`/chapter/${firstChapter.id}`"
-                      @pointerenter="armChapter(firstChapter.id)" @pointerleave="disarmChapter"
-                      @focus="prefetchChapter(firstChapter.id)" @pointerdown="prefetchChapter(firstChapter.id)">
+          <RouterLink
+            v-else-if="firstChapter"
+            class="btn btn-sm"
+            :to="`/chapter/${firstChapter.id}`"
+            @pointerenter="armChapter(firstChapter.id)"
+            @pointerleave="disarmChapter"
+            @focus="prefetchChapter(firstChapter.id)"
+            @pointerdown="prefetchChapter(firstChapter.id)"
+          >
             ▶ Start reading
           </RouterLink>
-          <button class="btn btn-sm" :class="marked ? 'btn-ghost' : ''"
-                  :aria-pressed="marked" @click="toggleBM">
+          <button class="btn btn-sm" :class="marked ? 'btn-ghost' : ''" :aria-pressed="marked" @click="toggleBM">
             {{ marked ? '✓ Saved' : '＋ Bookmark' }}
           </button>
         </div>
@@ -50,9 +73,13 @@
         <li v-for="src in s.sources" :key="src.source">
           <span class="srcname">{{ src.name }}</span>
           <span class="srcmeta">{{ src.chapter_count }} chapters</span>
-          <label class="srcpol">Use
-            <select :value="src.policy" :aria-label="`How to use ${src.name} for this series`"
-                    @change="changePolicy(src, $event.target.value)">
+          <label class="srcpol"
+            >Use
+            <select
+              :value="src.policy"
+              :aria-label="`How to use ${src.name} for this series`"
+              @change="changePolicy(src, $event.target.value)"
+            >
               <option value="fill">Fill gaps</option>
               <option value="prefer">Prefer</option>
               <option value="ignore">Ignore</option>
@@ -69,16 +96,20 @@
       </div>
       <p v-if="debugErr" class="dim">Sign in with MyAnimeList to see merge internals.</p>
       <template v-else-if="debug">
-        <p class="mono">canonical: {{ debug.canonical_id }} · anilist: {{ debug.anilist_id || '—' }} · mal: {{ debug.mal_id || '—' }}</p>
+        <p class="mono">
+          canonical: {{ debug.canonical_id }} · anilist: {{ debug.anilist_id || '—' }} · mal: {{ debug.mal_id || '—' }}
+        </p>
         <p v-if="debug.aliases && debug.aliases.length" class="dim">aliases: {{ debug.aliases.join(' · ') }}</p>
         <ul class="srclist">
           <li v-for="cp in debug.copies" :key="cp.source">
             <span class="srcname">{{ cp.source }}</span>
-            <span class="srcmeta">{{ cp.source_series_id }} · {{ cp.state }} · sync {{ cp.sync_ok ? 'ok' : 'pending/error' }}</span>
+            <span class="srcmeta"
+              >{{ cp.source_series_id }} · {{ cp.state }} · sync {{ cp.sync_ok ? 'ok' : 'pending/error' }}</span
+            >
           </li>
         </ul>
         <p v-if="debug.variant_health && debug.variant_health.length" class="dim">
-          failing variants: {{ debug.variant_health.map(h => h.source + ' ×' + h.consecutive_failures).join(', ') }}
+          failing variants: {{ debug.variant_health.map((h) => h.source + ' ×' + h.consecutive_failures).join(', ') }}
         </p>
         <button class="btn btn-ghost btn-sm" type="button" @click="forceResync">Force re-sync</button>
       </template>
@@ -92,22 +123,35 @@
         <button @click="toggleOrder" :aria-pressed="asc" :title="asc ? 'Newest first' : 'Oldest first'">
           {{ asc ? '↓ New' : '↑ Old' }}
         </button>
-        <label class="perpage">Per page
+        <label class="perpage"
+          >Per page
           <select v-model.number="chapPerPage" @change="onChapPerPage">
-            <option :value="20">20</option><option :value="50">50</option>
-            <option :value="100">100</option><option :value="500">500</option>
-          </select></label>
+            <option :value="20">20</option>
+            <option :value="50">50</option>
+            <option :value="100">100</option>
+            <option :value="500">500</option>
+          </select></label
+        >
       </div>
     </div>
     <ol class="chapters">
       <li v-for="(c, i) in pagedChapters" :key="c.id">
-        <RouterLink :to="`/chapter/${c.id}`" :class="{ read: store.read[c.id] }"
-                    @pointerenter="armChapter(c.id)" @pointerleave="disarmChapter"
-                    @focus="prefetchChapter(c.id)" @pointerdown="prefetchChapter(c.id)">
-          <span class="idx">{{ String(asc ? chapOffset + i + 1 : chapterTotal - (chapOffset + i)).padStart(2, '0') }}</span>
+        <RouterLink
+          :to="`/chapter/${c.id}`"
+          :class="{ read: store.read[c.id] }"
+          @pointerenter="armChapter(c.id)"
+          @pointerleave="disarmChapter"
+          @focus="prefetchChapter(c.id)"
+          @pointerdown="prefetchChapter(c.id)"
+        >
+          <span class="idx">{{
+            String(asc ? chapOffset + i + 1 : chapterTotal - (chapOffset + i)).padStart(2, '0')
+          }}</span>
           {{ c.label || `Chapter ${asc ? chapOffset + i + 1 : chapterTotal - (chapOffset + i)}` }}
           <span v-if="advanced && c.origin === 'fill'" class="srcbadge">{{ chosenSourceName(c) }} only</span>
-          <span v-else-if="advanced && c.variants && c.variants.length > 1" class="srcbadge">{{ c.variants.length }} sources</span>
+          <span v-else-if="advanced && c.variants && c.variants.length > 1" class="srcbadge"
+            >{{ c.variants.length }} sources</span
+          >
           <span v-if="chosenPageCount(c)" class="pgcount">{{ chosenPageCount(c) }} pages</span>
           <span v-if="store.read[c.id]" class="done" aria-label="read">✓</span>
         </RouterLink>
@@ -116,7 +160,9 @@
     <nav v-if="chapPageCount > 1" class="pager" aria-label="Chapter pages">
       <button class="btn btn-ghost btn-sm" :disabled="chapPage <= 1" @click="goChapPage(chapPage - 1)">← Prev</button>
       <span class="pginfo" role="status">{{ chapPage }} / {{ chapPageCount }}</span>
-      <button class="btn btn-ghost btn-sm" :disabled="chapPage >= chapPageCount" @click="goChapPage(chapPage + 1)">Next →</button>
+      <button class="btn btn-ghost btn-sm" :disabled="chapPage >= chapPageCount" @click="goChapPage(chapPage + 1)">
+        Next →
+      </button>
     </nav>
 
     <section v-if="simLoading || similarList.length" class="block" aria-labelledby="sim-h">
@@ -144,7 +190,18 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
-import { seriesDetail, seriesChapters, invalidateSeries, prefetchChapter, px, similar, clearPicksCache, setSourcePolicy, seriesDebug, resyncSeries } from '../api.js'
+import {
+  seriesDetail,
+  seriesChapters,
+  invalidateSeries,
+  prefetchChapter,
+  px,
+  similar,
+  clearPicksCache,
+  setSourcePolicy,
+  seriesDebug,
+  resyncSeries,
+} from '../api.js'
 import { store, toggleBookmark, advancedMode } from '../store.js'
 import SeriesCard from '../components/SeriesCard.vue'
 import StateBlock from '../components/StateBlock.vue'
@@ -169,19 +226,18 @@ const marked = computed(() => !!store.library[props.id])
 const cont = computed(() => store.progress[props.id])
 const chapPerPage = computed({
   get: () => store.chapPerPage,
-  set: v => { store.chapPerPage = v },
+  set: (v) => {
+    store.chapPerPage = v
+  },
 })
-const shownTags = computed(() =>
-  tagsExpanded.value ? s.value.tags : s.value.tags.slice(0, tagLimit))
+const shownTags = computed(() => (tagsExpanded.value ? s.value.tags : s.value.tags.slice(0, tagLimit)))
 // Perf plan P5.1: chapters arrive one server-side page at a
 // time, already in display order; chapter_total is the full
 // count and first_chapter_id the oldest chapter.
-const chapterTotal = computed(() => s.value ? (s.value.chapter_total ?? s.value.chapters.length) : 0)
-const firstChapter = computed(() =>
-  s.value && s.value.first_chapter_id ? { id: s.value.first_chapter_id } : null)
+const chapterTotal = computed(() => (s.value ? (s.value.chapter_total ?? s.value.chapters.length) : 0))
+const firstChapter = computed(() => (s.value && s.value.first_chapter_id ? { id: s.value.first_chapter_id } : null))
 const ordered = computed(() => (s.value ? s.value.chapters : []))
-const chapPageCount = computed(() =>
-  Math.max(1, Math.ceil(chapterTotal.value / chapPerPage.value)))
+const chapPageCount = computed(() => Math.max(1, Math.ceil(chapterTotal.value / chapPerPage.value)))
 const chapOffset = computed(() => (chapPage.value - 1) * chapPerPage.value)
 const pagedChapters = computed(() => ordered.value)
 
@@ -198,7 +254,9 @@ async function loadChapterPage() {
   try {
     const page = await seriesChapters(props.id, pageParams(chapPage.value))
     s.value = { ...s.value, chapters: page.chapters, chapter_total: page.total }
-  } catch { /* keep the current page on failure */ }
+  } catch {
+    /* keep the current page on failure */
+  }
 }
 
 function toggleOrder() {
@@ -217,16 +275,20 @@ function onChapPerPage() {
   loadChapterPage()
 }
 
-const otherAliases = computed(() =>
-  (s.value?.aliases || []).filter(a => a !== s.value.title).slice(0, 4))
+const otherAliases = computed(() => (s.value?.aliases || []).filter((a) => a !== s.value.title).slice(0, 4))
 
 // Chapter metadata prefetch on hover intent (90ms dwell), same as the cards.
 let chTimer = null
-function armChapter(id) { clearTimeout(chTimer); chTimer = setTimeout(() => prefetchChapter(id), 90) }
-function disarmChapter() { clearTimeout(chTimer) }
+function armChapter(id) {
+  clearTimeout(chTimer)
+  chTimer = setTimeout(() => prefetchChapter(id), 90)
+}
+function disarmChapter() {
+  clearTimeout(chTimer)
+}
 
 function chosenSourceName(c) {
-  const v = (c.variants || []).find(v => v.id === c.chosen_variant_id)
+  const v = (c.variants || []).find((v) => v.id === c.chosen_variant_id)
   return v ? v.source_name : ''
 }
 
@@ -234,7 +296,7 @@ function chosenSourceName(c) {
 // variant's page count (when known) — no source attribution in
 // the default UI.
 function chosenPageCount(c) {
-  const v = (c.variants || []).find(v => v.id === c.chosen_variant_id)
+  const v = (c.variants || []).find((v) => v.id === c.chosen_variant_id)
   return v && v.page_count ? v.page_count : 0
 }
 
@@ -244,7 +306,9 @@ async function changePolicy(src, mode) {
     invalidateSeries(props.id)
     chapPage.value = 1
     s.value = await seriesDetail(props.id, pageParams(1))
-  } catch { /* keep the old rendering on failure */ }
+  } catch {
+    /* keep the old rendering on failure */
+  }
 }
 
 function toggleBM() {
@@ -259,11 +323,19 @@ async function loadDebug() {
   debug.value = null
   debugErr.value = false
   if (!advancedMode()) return
-  try { debug.value = await seriesDebug(props.id) } catch { debugErr.value = true }
+  try {
+    debug.value = await seriesDebug(props.id)
+  } catch {
+    debugErr.value = true
+  }
 }
 
 async function forceResync() {
-  try { await resyncSeries(props.id) } catch { /* best effort */ }
+  try {
+    await resyncSeries(props.id)
+  } catch {
+    /* best effort */
+  }
 }
 
 async function load() {
@@ -281,10 +353,16 @@ async function load() {
     } finally {
       simLoading.value = false
     }
-  } catch { error.value = true }
+  } catch {
+    error.value = true
+  }
 }
 
 watch(() => props.id, load, { immediate: true })
-watch(chapPerPage, () => { chapPage.value = 1 })
-watch(asc, () => { chapPage.value = 1 })
+watch(chapPerPage, () => {
+  chapPage.value = 1
+})
+watch(asc, () => {
+  chapPage.value = 1
+})
 </script>

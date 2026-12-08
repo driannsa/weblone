@@ -14,6 +14,9 @@ export PATH=$JAVA_HOME/bin:$PATH
 BT=$ANDROID_HOME/build-tools/34.0.0
 cd "$(dirname "$0")"
 
+# Version authority is gradle.properties (§3.8) — read, never hard-code.
+EXT_VERSION_CODE=$(grep '^extVersionCode=' gradle.properties | cut -d= -f2)
+EXT_VERSION_NAME=$(grep '^extVersionName=' gradle.properties | cut -d= -f2)
 KC=~/workspace/system/kotlin/kc230/kotlinc
 ANDROID_JAR=$ANDROID_HOME/platforms/android-34/android.jar
 CP="$ANDROID_JAR:libs/extensions-lib-classes.jar:libs/okhttp-4.12.0.jar:libs/okio-jvm-3.9.0.jar:libs/rxjava-1.3.8.jar:libs/kotlinx-serialization-json-jvm-1.7.3.jar:libs/kotlinx-serialization-core-jvm-1.7.3.jar"
@@ -21,8 +24,20 @@ CP="$ANDROID_JAR:libs/extensions-lib-classes.jar:libs/okhttp-4.12.0.jar:libs/oki
 rm -rf out/classes out/classes.jar out/dex out/apk/*.apk
 mkdir -p out/classes out/dex out/apk
 
+echo "== BuildConfig (generated; Gradle generates the same in its path) =="
+API_BASE_URL=$(grep '^apiBaseUrl=' gradle.properties | cut -d= -f2)
+mkdir -p out/gen/eu/kanade/tachiyomi/extension/en/weebclone
+cat > out/gen/eu/kanade/tachiyomi/extension/en/weebclone/BuildConfig.kt <<KTEOF
+package eu.kanade.tachiyomi.extension.en.weebclone
+
+object BuildConfig {
+    const val API_BASE_URL = "$API_BASE_URL"
+}
+KTEOF
+
 echo "== kotlinc =="
 $KC/bin/kotlinc weebclone/src/main/java/eu/kanade/tachiyomi/extension/en/weebclone/WeebClone.kt \
+  out/gen/eu/kanade/tachiyomi/extension/en/weebclone/BuildConfig.kt \
   -cp "$CP" -Xplugin=$KC/lib/kotlinx-serialization-compiler-plugin.jar -d out/classes
 jar cf out/classes.jar -C out/classes .
 
@@ -36,7 +51,7 @@ mkdir -p out/res
 $BT/aapt2 compile --dir weebclone/src/main/res -o out/res/res.zip
 $BT/aapt2 link -o out/apk/base.apk --manifest weebclone/src/main/AndroidManifest.xml \
   -I "$ANDROID_JAR" --min-sdk-version 21 --target-sdk-version 34 \
-  --version-code 5 --version-name "1.6.5" out/res/res.zip
+  --version-code "$EXT_VERSION_CODE" --version-name "$EXT_VERSION_NAME" out/res/res.zip
 
 python3 -c "
 import zipfile, shutil

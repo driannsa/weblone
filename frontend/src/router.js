@@ -23,9 +23,11 @@ export default createRouter({
     { path: '/advanced', name: 'advanced', component: Advanced },
     { path: '/privacy', name: 'privacy', component: Legal, props: { page: 'privacy' } },
     { path: '/terms', name: 'terms', component: Legal, props: { page: 'terms' } },
-    { path: '/search/:q', redirect: to => ({ path: '/browse', query: { text: to.params.q } }) },
+    { path: '/search/:q', redirect: (to) => ({ path: '/browse', query: { text: to.params.q } }) },
     { path: '/series/:id', name: 'series', component: Series, props: true },
     { path: '/chapter/:id', name: 'chapter', component: Reader, props: true },
   ],
-  scrollBehavior() { return { top: 0 } },
+  scrollBehavior() {
+    return { top: 0 }
+  },
 })

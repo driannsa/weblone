@@ -8,8 +8,9 @@
         <RouterLink class="more" to="/browse?sort=Popularity">More &rarr;</RouterLink>
       </div>
       <div class="tabs" role="tablist" aria-label="Hot series time range">
-        <button v-for="t in tabs" :key="t[0]" role="tab"
-                :aria-selected="sort === t[0]" @click="goSort(t[0])">{{ t[1] }}</button>
+        <button v-for="t in tabs" :key="t[0]" role="tab" :aria-selected="sort === t[0]" @click="goSort(t[0])">
+          {{ t[1] }}
+        </button>
       </div>
       <template v-if="loading">
         <p class="vh" role="status">Loading hot series…</p>
@@ -44,9 +45,12 @@
         <SkeletonGrid :count="10" />
       </template>
       <ul v-else-if="updates.length" class="grid">
-        <SeriesCard v-for="c in updates" :key="c.chapter_id"
-                    :s="{ id: c.series_id, title: c.series_title, cover: c.cover }"
-                    :to="`/chapter/${c.chapter_id}`" />
+        <SeriesCard
+          v-for="c in updates"
+          :key="c.chapter_id"
+          :s="{ id: c.series_id, title: c.series_title, cover: c.cover }"
+          :to="`/chapter/${c.chapter_id}`"
+        />
       </ul>
     </section>
   </template>
@@ -62,7 +66,11 @@ import SkeletonGrid from '../components/SkeletonGrid.vue'
 
 const route = useRoute()
 const router = useRouter()
-const tabs = [['weekly_views', 'Weekly'], ['monthly_views', 'Monthly'], ['total_views', 'All time']]
+const tabs = [
+  ['weekly_views', 'Weekly'],
+  ['monthly_views', 'Monthly'],
+  ['total_views', 'All time'],
+]
 const sort = ref('weekly_views')
 const hotList = ref([])
 const updates = ref([])
@@ -78,25 +86,35 @@ async function load() {
     const [h, u] = await Promise.all([hot(sort.value), latest(1)])
     hotList.value = (h || []).slice(0, 12)
     updates.value = (u || []).slice(0, 12)
-  } catch { error.value = true }
-  finally { loading.value = false }
+  } catch {
+    error.value = true
+  } finally {
+    loading.value = false
+  }
 }
 
 async function loadPicks() {
   picksLoading.value = true
   try {
     picks.value = await bestPicks()
-  } catch { picks.value = [] }
-  finally { picksLoading.value = false }
+  } catch {
+    picks.value = []
+  } finally {
+    picksLoading.value = false
+  }
 }
 
 function goSort(s) {
   router.push(s === 'weekly_views' ? '/' : `/hot/${s}`)
 }
 
-watch(() => route.params.sort, s => {
-  sort.value = ['weekly_views', 'monthly_views', 'total_views'].includes(s) ? s : 'weekly_views'
-  load()
-}, { immediate: true })
+watch(
+  () => route.params.sort,
+  (s) => {
+    sort.value = ['weekly_views', 'monthly_views', 'total_views'].includes(s) ? s : 'weekly_views'
+    load()
+  },
+  { immediate: true },
+)
 loadPicks()
 </script>

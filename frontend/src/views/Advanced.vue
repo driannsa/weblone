@@ -1,19 +1,24 @@
 <template>
   <div class="wrap adv">
     <h1>Advanced</h1>
-    <p class="dim">Merge decisions, discovery runs, breaker states and variant health.
-      This view exists for advanced mode only — the default UI never mentions any of it.</p>
+    <p class="dim">
+      Merge decisions, discovery runs, breaker states and variant health. This view exists for advanced mode only — the
+      default UI never mentions any of it.
+    </p>
 
     <p v-if="loading" class="status" role="status">Loading…</p>
-    <p v-else-if="forbidden" class="status" role="status">Sign in with MyAnimeList (Library) to view merge internals.</p>
+    <p v-else-if="forbidden" class="status" role="status">
+      Sign in with MyAnimeList (Library) to view merge internals.
+    </p>
     <p v-else-if="error" class="error" role="alert">Could not load the overview.</p>
 
     <template v-else-if="ov">
       <section class="block">
         <h2>Discovery</h2>
-        <p>Pending candidates: <b>{{ ov.pending_candidates }}</b> ·
-          Batch size: {{ ov.discovery.batch_size }} ·
-          Last probe: {{ fmtTime(ov.discovery.last_probe_at) }}</p>
+        <p>
+          Pending candidates: <b>{{ ov.pending_candidates }}</b> · Batch size: {{ ov.discovery.batch_size }} · Last
+          probe: {{ fmtTime(ov.discovery.last_probe_at) }}
+        </p>
         <button class="btn" type="button" @click="runDiscovery" :disabled="running">
           {{ running ? 'Running…' : 'Run discovery now' }}
         </button>
@@ -33,8 +38,7 @@
         <p v-if="!ov.recent_decisions || !ov.recent_decisions.length" class="dim">No candidates yet.</p>
         <ul v-else>
           <li v-for="d in ov.recent_decisions" :key="d.id">
-            <b>{{ d.state }}</b> · score {{ Math.round(d.score) }} ·
-            {{ d.a_title || '?' }} ⇄ {{ d.b_title || '?' }}
+            <b>{{ d.state }}</b> · score {{ Math.round(d.score) }} · {{ d.a_title || '?' }} ⇄ {{ d.b_title || '?' }}
           </li>
         </ul>
       </section>
@@ -66,13 +70,22 @@ async function load() {
   } catch (e) {
     if (e && e.status === 403) forbidden.value = true
     else error.value = true
-  } finally { loading.value = false }
+  } finally {
+    loading.value = false
+  }
 }
 
 async function runDiscovery() {
   running.value = true
-  try { await runDiscoveryNow() } catch { /* surfaced on reload */ }
-  setTimeout(async () => { running.value = false; await load() }, 1500)
+  try {
+    await runDiscoveryNow()
+  } catch {
+    /* surfaced on reload */
+  }
+  setTimeout(async () => {
+    running.value = false
+    await load()
+  }, 1500)
 }
 
 onMounted(load)

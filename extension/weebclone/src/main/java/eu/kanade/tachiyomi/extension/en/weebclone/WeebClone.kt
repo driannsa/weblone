@@ -26,7 +26,7 @@ class WeebClone : HttpSource() {
 
     override val name = "WeebClone"
 
-    override val baseUrl = "https://cloned.up.railway.app"
+    override val baseUrl = BuildConfig.API_BASE_URL
 
     override val lang = "en"
 
