@@ -1,6 +1,6 @@
 plugins {
     id("com.android.library") version "8.5.2"
-    id("org.jetbrains.kotlin.android") version "2.0.21"
+    id("org.jetbrains.kotlin.android") version "2.5.0"
     id("org.jetbrains.kotlin.plugin.serialization") version "2.0.21"
 }
 
