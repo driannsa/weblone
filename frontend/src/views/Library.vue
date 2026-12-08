@@ -61,7 +61,7 @@
       <li v-for="id in ids" :key="id" class="pcard">
         <div class="pcovwrap">
           <RouterLink class="pcov" :to="`/series/${id}`" :aria-label="store.library[id].title">
-            <img :src="px(store.library[id].cover, 300)" alt="" loading="lazy" decoding="async">
+            <img :src="px(store.library[id].cover, 300)" alt="" width="150" height="215" loading="lazy" decoding="async">
           </RouterLink>
           <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`"
                   @click="remove(id)">×</button>

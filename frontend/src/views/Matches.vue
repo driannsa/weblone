@@ -12,7 +12,7 @@
 
     <article v-for="m in items" :key="m.id" class="matchcard">
       <div class="matchside">
-        <img v-if="m.a.cover" :src="px(m.a.cover, 200)" :alt="`Cover of ${m.a.title}`" width="80" height="115" loading="lazy">
+        <img v-if="m.a.cover" :src="px(m.a.cover, 200)" :alt="`Cover of ${m.a.title}`" width="80" height="115" loading="lazy" decoding="async">
         <div>
           <h3>{{ m.a.title }}</h3>
           <p class="srcmeta">{{ m.a.source_name }}<span v-if="m.a.author"> · {{ m.a.author }}</span><span v-if="m.a.year"> · {{ m.a.year }}</span></p>
@@ -24,7 +24,7 @@
         <span class="srcmeta">match score</span>
       </div>
       <div class="matchside">
-        <img v-if="m.b.cover" :src="px(m.b.cover, 200)" :alt="`Cover of ${m.b.title}`" width="80" height="115" loading="lazy">
+        <img v-if="m.b.cover" :src="px(m.b.cover, 200)" :alt="`Cover of ${m.b.title}`" width="80" height="115" loading="lazy" decoding="async">
         <div>
           <h3>{{ m.b.title }}</h3>
           <p class="srcmeta">{{ m.b.source_name }}<span v-if="m.b.author"> · {{ m.b.author }}</span><span v-if="m.b.year"> · {{ m.b.year }}</span></p>

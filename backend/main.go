@@ -69,10 +69,16 @@ func newHTTPClient() *http.Client {
 			Timeout:   15 * time.Second,
 			KeepAlive: 30 * time.Second,
 		}).DialContext,
-		TLSClientConfig:       &tls.Config{RootCAs: pool},
-		TLSHandshakeTimeout:   15 * time.Second,
-		MaxIdleConns:          64,
-		MaxIdleConnsPerHost:   16,
+		TLSClientConfig: &tls.Config{RootCAs: pool},
+		// Perf plan P1.1: a scraper fans out to a few hosts with
+		// many parallel requests; deep idle pools keep those
+		// connections warm instead of re-handshaking per fetch.
+		TLSHandshakeTimeout:   10 * time.Second,
+		MaxIdleConns:          200,
+		MaxIdleConnsPerHost:   32,
+		MaxConnsPerHost:       64,
+		ForceAttemptHTTP2:     true,
+		ExpectContinueTimeout: 1 * time.Second,
 		IdleConnTimeout:       90 * time.Second,
 		ResponseHeaderTimeout: 20 * time.Second,
 	}

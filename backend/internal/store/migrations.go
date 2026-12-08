@@ -16,6 +16,11 @@ package store
 //      being absent from the sources table (e.g. in tests, or
 //      before boot upserts) must not block writes. Integrity for
 //      source ids is enforced by PruneUnregisteredSources.
+//   v3 perf_indexes — perf plan P1.3: covering indexes for the
+//      hot read paths (chapter lists by series in sort order,
+//      per-series source rows, pending match queue, variants by
+//      chapter+source, aliases by series) + ANALYZE so the query
+//      planner has statistics to pick them with.
 
 import (
 	"database/sql"
@@ -32,6 +37,7 @@ type migration struct {
 var migrations = []migration{
 	{1, "baseline_columns", migrateBaselineColumns},
 	{2, "foreign_keys", migrateForeignKeys},
+	{3, "perf_indexes", migratePerfIndexes},
 }
 
 func runMigrations(db *sql.DB) error {
@@ -286,4 +292,23 @@ func migrateForeignKeys(db *sql.DB) error {
 		return fmt.Errorf("foreign_key_check reports violations after rebuild")
 	}
 	return rows.Err()
+}
+
+// migratePerfIndexes (perf plan P1.3) creates the hot-path indexes
+// and refreshes planner statistics. Idempotent: CREATE INDEX IF
+// NOT EXISTS, and ANALYZE is safe to re-run.
+func migratePerfIndexes(db *sql.DB) error {
+	for _, q := range []string{
+		`CREATE INDEX IF NOT EXISTS idx_chapters_series_sort ON chapters(series_id, sort_key DESC)`,
+		`CREATE INDEX IF NOT EXISTS idx_source_series_series ON source_series(series_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_candidates_state ON match_candidates(state)`,
+		`CREATE INDEX IF NOT EXISTS idx_variants_chapter_source ON chapter_variants(chapter_id, source_id)`,
+		`CREATE INDEX IF NOT EXISTS idx_aliases_series ON series_aliases(series_id)`,
+		`ANALYZE`,
+	} {
+		if _, err := db.Exec(q); err != nil {
+			return fmt.Errorf("perf indexes: %w", err)
+		}
+	}
+	return nil
 }
