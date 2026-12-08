@@ -60,6 +60,9 @@ func TestLibraryAvailability(t *testing.T) {
 	if entry.LatestLabel != "Chapter 2" {
 		t.Fatalf("latestLabel = %q, want Chapter 2", entry.LatestLabel)
 	}
+	if entry.Cover != "https://cdn.example.test/cover.jpg" {
+		t.Fatalf("cover = %q, want the catalog cover URL", entry.Cover)
+	}
 	if len(entry.Chapters) != 2 || entry.Chapters[0].ID != newest.ID || entry.Chapters[1].ID != oldest.ID {
 		t.Fatalf("chapters = %+v, want newest-first pair", entry.Chapters)
 	}

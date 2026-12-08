@@ -22,12 +22,14 @@ func (fakeSource) Search(ctx context.Context, q string) ([]source.Series, error)
 	return []source.Series{{
 		SourceID: "fakesvc", SourceSeriesID: "svc-x", Title: "Svc Series",
 		Author: "Auth", Year: 2021, Kind: "manga",
+		CoverURL: "https://cdn.example.test/cover.jpg",
 	}}, nil
 }
 func (fakeSource) Series(ctx context.Context, id string) (*source.Series, error) {
 	s := source.Series{
 		SourceID: "fakesvc", SourceSeriesID: "svc-x", Title: "Svc Series",
 		Author: "Auth", Year: 2021, Kind: "manga", Description: "desc",
+		CoverURL: "https://cdn.example.test/cover.jpg",
 	}
 	return &s, nil
 }

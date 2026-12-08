@@ -43,8 +43,8 @@
       </div>
 
       <ul v-if="ids.length" class="grid libgrid">
-        <SeriesCard v-for="id in ids" :key="id" :s="cardOf(id)">
-          <template #overlay-tr>
+        <SeriesCard v-for="id in ids" :key="id" :s="cardOf(id)" :progress="barFraction(id)">
+          <template #overlay-tl>
             <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`" @click="remove(id)">
               ×
             </button>
@@ -52,7 +52,7 @@
           <template v-if="store.progress[id]" #overlay-bl>
             <RouterLink class="presume" :to="`/chapter/${store.progress[id].chapterId}`">Resume</RouterLink>
           </template>
-          <template v-if="pill(id)" #overlay-br>
+          <template v-if="pill(id)" #overlay-tr>
             <span class="ppill">{{ pill(id) }}</span>
           </template>
         </SeriesCard>
@@ -159,6 +159,7 @@ async function refreshAvail() {
   try {
     const fresh = await libraryAvailability(missing)
     avail.value = { ...avail.value, ...fresh }
+    applyCovers(fresh)
     try {
       localStorage.setItem(AVAIL_KEY, JSON.stringify({ t: Date.now(), data: avail.value }))
     } catch {
@@ -166,6 +167,19 @@ async function refreshAvail() {
     }
   } catch {
     /* availability is decorative; cards simply show no pill */
+  }
+}
+
+// Availability also carries the catalog's current cover.
+// Entries saved at import time can hold a stale (or empty)
+// URL while the catalog's cover loads fine, so a differing
+// catalog cover replaces the stored one — the store watcher
+// persists the fix. An empty catalog cover never downgrades
+// a stored one.
+function applyCovers(map) {
+  for (const [id, a] of Object.entries(map)) {
+    const e = store.library[id]
+    if (e && a.cover && a.cover !== e.cover) e.cover = a.cover
   }
 }
 
@@ -227,6 +241,15 @@ function pill(id) {
   return `${i.read} / ${i.total}`
 }
 
+// The progress hairline's fill fraction (A3): read / total
+// from the same counts as the pill — caught up is a full bar,
+// not started an empty track, unknown availability no bar.
+function barFraction(id) {
+  const i = infos.value[id]
+  if (!i || i.total == null || !i.total) return null
+  return i.read / i.total
+}
+
 // The card takes only what the library entry itself knows —
 // never a fabricated kind/status/year the entry doesn't carry.
 function cardOf(id) {
@@ -265,6 +288,7 @@ const ids = computed(() => {
 })
 
 onMounted(() => {
+  applyCovers(avail.value)
   refreshAvail()
 })
 </script>
@@ -290,5 +314,25 @@ onMounted(() => {
 .lib-controls .frow {
   flex: 1 1 20rem;
   margin: 0;
+}
+
+/* Small screens (~360px): the controls row takes the full
+   width and the sort/search pair shares it without crushing —
+   each label may grow, neither keeps a min-width that forces
+   overflow, and the fields fill their label. The .seg filter
+   group below already wraps (global rule), so every filter
+   stays reachable. */
+@media (max-width: 43.99rem) {
+  .lib-controls .frow {
+    flex-basis: 100%;
+  }
+  .lib-controls .frow label {
+    flex: 1 1 9rem;
+    min-width: 0;
+  }
+  .lib-controls .frow select,
+  .lib-controls .frow input[type='search'] {
+    width: 100%;
+  }
 }
 </style>
