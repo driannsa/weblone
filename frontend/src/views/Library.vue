@@ -41,14 +41,14 @@
         </div>
         <template v-if="syncing">
           <div class="sync-track"><i></i></div>
-          <p class="sync-step">{{ step || 'Contacting MyAnimeList…' }}</p>
+          <p class="sync-step" role="status" aria-live="polite">{{ step || 'Contacting MyAnimeList…' }}</p>
         </template>
         <div class="sync-actions">
           <button class="btn" :disabled="syncing" @click="runSync">Sync now</button>
           <button class="btn btn-ghost" :disabled="syncing" @click="unlink">Disconnect</button>
           <button class="btn btn-ghost" :disabled="syncing" @click="logout">Log out</button>
         </div>
-        <p v-if="parts.length" class="sync-report">
+        <p v-if="parts.length" class="sync-report" role="status" aria-live="polite">
           <b>{{ parts[0] }}</b><span v-if="parts.length > 1"> · {{ parts.slice(1).join(' · ') }}</span>
         </p>
         <p v-if="errLine" class="sync-error">{{ errLine }}</p>
@@ -72,7 +72,8 @@
         <span class="pm">{{ contLabel(id) }}</span>
       </li>
     </ul>
-    <p v-else class="status">Your library is empty.<br>Open any series and hit <b>＋ Bookmark</b> to keep it here.</p>
+    <StateBlock v-else kind="empty" title="Your library is empty"
+                message="Open any series and hit ＋ Bookmark to keep it here." />
   </section>
 </template>
 
@@ -80,6 +81,7 @@
 import { computed, onMounted, ref } from 'vue'
 import { useRoute } from 'vue-router'
 import { store } from '../store.js'
+import StateBlock from '../components/StateBlock.vue'
 import { px, malStatus, malUnlink, malLogout } from '../api.js'
 import { syncMal, reportParts, errorText } from '../mal.js'
 

@@ -14,8 +14,8 @@ async function fail(r) {
   throw e
 }
 
-export async function api(path) {
-  const r = await fetch(path)
+export async function api(path, opts) {
+  const r = await fetch(path, opts)
   if (!r.ok) await fail(r)
   return r.json()
 }
@@ -81,10 +81,10 @@ export const latest = (page = 1) => api(`/api/latest/${page}`)
 // (wait=db — instant, never touches an upstream); only when the
 // index has nothing does it refetch with wait=all, which grows
 // the index from live sources.
-export const quickSearch = async q => {
-  const db = await api(`/api/search?wait=db&q=${encodeURIComponent(q)}`)
+export const quickSearch = async (q, signal) => {
+  const db = await api(`/api/search?wait=db&q=${encodeURIComponent(q)}`, { signal })
   if (db && db.length) return db
-  return api(`/api/search?q=${encodeURIComponent(q)}`)
+  return api(`/api/search?q=${encodeURIComponent(q)}`, { signal })
 }
 export const genres = () => api('/api/genres')
 export const series = id => api(`/api/series/${encodeURIComponent(id)}`)
@@ -106,6 +106,9 @@ function warm(cache, id, load) {
   if (hit && Date.now() - hit.t < PREFETCH_TTL) return hit.p
   const p = load(id).catch(e => { cache.delete(id); throw e })
   cache.set(id, { p, t: Date.now() })
+  // Perf plan P7: hover-prefetch caches are capped (LRU, 64
+  // entries) so enthusiastic browsing cannot grow them forever.
+  while (cache.size > 64) cache.delete(cache.keys().next().value)
   return p
 }
 
@@ -124,7 +127,14 @@ export function invalidateSeries(id) { seriesCache.delete(id) }
 
 export function prefetchChapter(id) {
   if (!id) return
-  warm(chapterCache, id, chapter)
+  const p = warm(chapterCache, id, chapter)
+  // Perf plan P2.6 / revision §2.6: also preload the first two
+  // page images, so opening the chapter paints instantly.
+  p.then(d => {
+    if (d && d.pages) for (const u of d.pages.slice(0, 2)) {
+      const im = new Image(); im.src = px(u, readerWidth())
+    }
+  }).catch(() => {})
 }
 export function chapterDetail(id) { return warm(chapterCache, id, chapter) }
 export function invalidateChapter(id) { chapterCache.delete(id) }

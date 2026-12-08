@@ -113,9 +113,8 @@
       </div>
     </div>
 
-    <div v-if="error" class="error" role="alert">
-      Could not load. Check your connection and <button class="linkbtn" @click="run">try again</button>.
-    </div>
+    <StateBlock v-if="error" kind="error" title="Could not load results"
+                message="Check your connection and try again." action-label="Try again" @action="run" />
     <template v-else-if="loading">
       <p class="vh" role="status">Loading results…</p>
       <SkeletonGrid :count="12" />
@@ -140,11 +139,9 @@
           <button class="btn btn-ghost btn-sm" :disabled="page >= pageCount" @click="goPage(page + 1)">Next →</button>
         </nav>
       </template>
-      <div v-else class="empty" role="status">
-        <p><strong>No results{{ text ? ` for “${text}”` : '' }}.</strong></p>
-        <p>Try a different title, or clear some filters.</p>
-        <button class="btn btn-ghost btn-sm" @click="reset">Clear all filters</button>
-      </div>
+      <StateBlock v-else kind="empty" :title="`No results${text ? ` for “${text}”` : ''}.`"
+                  message="Try a different title, or clear some filters."
+                  action-label="Clear all filters" @action="reset" />
     </template>
   </section>
 </template>
@@ -155,6 +152,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { browse, genres } from '../api.js'
 import { store } from '../store.js'
 import SeriesCard from '../components/SeriesCard.vue'
+import StateBlock from '../components/StateBlock.vue'
 import SkeletonGrid from '../components/SkeletonGrid.vue'
 
 const route = useRoute()

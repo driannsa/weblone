@@ -1,5 +1,5 @@
 <template>
-  <div v-if="error" class="error" role="alert">Could not load. Check your connection and try again.</div>
+  <StateBlock v-if="error" kind="error" title="Could not load" message="Check your connection and try again." />
   <template v-else>
     <section class="block" aria-labelledby="hot-h">
       <div class="kicker">
@@ -57,6 +57,7 @@ import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { hot, latest, bestPicks } from '../api.js'
 import SeriesCard from '../components/SeriesCard.vue'
+import StateBlock from '../components/StateBlock.vue'
 import SkeletonGrid from '../components/SkeletonGrid.vue'
 
 const route = useRoute()

@@ -129,6 +129,7 @@ const suggestLoading = ref(false)
 const open = ref(false)
 const activeIdx = ref(-1)
 let debounce = null
+let suggestAbort = null
 let blurTimer = null
 
 const showHero = computed(() => route.name === 'home' || route.name === 'hot')
@@ -278,9 +279,13 @@ function onInput() {
     return
   }
   suggestLoading.value = true
+  // P7: a newer keystroke aborts the in-flight suggestion fetch.
+  if (suggestAbort) suggestAbort.abort()
+  const ctl = new AbortController()
+  suggestAbort = ctl
   debounce = setTimeout(async () => {
     try {
-      suggestions.value = (await quickSearch(query)).slice(0, 8)
+      suggestions.value = (await quickSearch(query, ctl.signal)).slice(0, 8)
       open.value = true
     } catch {
       suggestions.value = []

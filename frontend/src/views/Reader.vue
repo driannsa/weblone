@@ -21,6 +21,18 @@
           </div>
           <p class="hint">Paged shows one page at a time — swipe, tap the edges, or use ← →.</p>
         </fieldset>
+        <fieldset v-if="store.readMode === 'paged'">
+          <legend>Direction</legend>
+          <div class="seg" role="group" aria-label="Reading direction">
+            <button type="button" :aria-pressed="!store.rtl" @click="store.rtl = false">Left to right</button>
+            <button type="button" :aria-pressed="store.rtl" @click="store.rtl = true">Right to left</button>
+          </div>
+          <p class="hint">Right-to-left flips page turns, arrow keys and tap zones (manga order).</p>
+        </fieldset>
+        <fieldset>
+          <legend>Keyboard</legend>
+          <button class="btn btn-ghost btn-sm" type="button" @click="showHelp = true">Keyboard shortcuts (?)</button>
+        </fieldset>
         <fieldset>
           <legend>Image quality</legend>
           <div class="seg" role="group" aria-label="Image quality">
@@ -51,11 +63,26 @@
       </div>
     </details>
 
+    <div v-if="showHelp" class="help-overlay" role="dialog" aria-modal="true" aria-labelledby="kh-h">
+      <div class="help-card">
+        <h2 id="kh-h">Keyboard shortcuts</h2>
+        <ul>
+          <li><kbd>←</kbd> / <kbd>→</kbd> — previous / next page (paged) or chapter (strip)</li>
+          <li><kbd>?</kbd> — this help</li>
+          <li><kbd>Esc</kbd> — close help</li>
+        </ul>
+        <button class="btn" type="button" @click="showHelp = false">Close</button>
+      </div>
+    </div>
+
     <div v-if="store.readMode === 'strip'" class="pbar" role="progressbar" aria-label="Pages loaded"
          :aria-valuemin="0" :aria-valuemax="total" :aria-valuenow="loaded">
       <i :style="{ width: (total ? loaded / total * 100 : 0) + '%' }"></i>
     </div>
     <p v-if="store.readMode === 'strip'" class="pcount" role="status">{{ loaded }} / {{ total }} pages</p>
+    <input v-if="store.readMode === 'strip' && total > 1" class="scrub strip-scrub" type="range"
+           min="0" :max="total - 1" step="1" :value="maxSeen" aria-label="Jump to page"
+           @input="scrubStrip(Number($event.target.value))">
 
     <!-- paged mode -->
     <div v-if="store.readMode === 'paged' && total" class="paged" :class="{ zen: zenMode }"
@@ -64,9 +91,9 @@
       <img :key="pageIdx" class="ppage" :src="pageSrc(pageIdx)"
            :alt="`Page ${pageIdx + 1} of ${total}`" decoding="async" fetchpriority="high"
            @load="onPageShown" @error="onPagedError">
-      <button class="tapzone left" type="button" aria-label="Previous page" @click="prevPage"></button>
+      <button class="tapzone left" type="button" aria-label="Previous page" @click="dirPrev"></button>
       <button class="tapzone mid" type="button" aria-label="Toggle controls" @click="toggleChrome"></button>
-      <button class="tapzone right" type="button" aria-label="Next page" @click="nextPage"></button>
+      <button class="tapzone right" type="button" aria-label="Next page" @click="dirNext"></button>
       <Transition name="zfade">
         <div v-if="zenMode && chromeVisible" class="zen-top">
           <RouterLink class="zbtn" :to="`/series/${ch.series_id}`" aria-label="Back to series">&larr;</RouterLink>
@@ -86,6 +113,9 @@
       <div v-if="!zenMode" class="pagebar" role="status">
         <button class="btn btn-ghost btn-sm" :disabled="pageIdx <= 0" @click="prevPage">←</button>
         <span class="mono">{{ pageIdx + 1 }} / {{ total }}</span>
+        <input class="scrub" type="range" min="0" :max="total - 1" step="1"
+               :value="pageIdx" aria-label="Jump to page"
+               @input="pageIdx = Number($event.target.value)">
         <button class="btn btn-ghost btn-sm" :disabled="pageIdx >= total - 1" @click="nextPage">→</button>
       </div>
     </div>
@@ -146,7 +176,7 @@ const zenMode = ref(false)
 const chromeVisible = ref(true)
 const resumePage = ref(0)
 let chromeTimer = null
-let maxSeen = 0
+const maxSeen = ref(0)
 
 const isMobileView = () => window.matchMedia('(max-width: 43.99rem)').matches
 
@@ -274,12 +304,20 @@ function nextPage() {
 function onSwipe(e) {
   const dx = e.changedTouches[0].clientX - tsX.value
   if (Math.abs(dx) < 48) return
-  if (dx < 0) nextPage()
-  else prevPage()
+  if (dx < 0) dirNext()
+  else dirPrev()
 }
 async function onPagedError() {
   if (await swapAlternate(pageIdx.value)) return // src swaps reactively
   onPageShown()
+}
+
+let nextPreloadedFor = ''
+function preloadNextChapter() {
+  const nx = ch.value && ch.value.next_id
+  if (!nx || nextPreloadedFor === nx) return
+  nextPreloadedFor = nx
+  prefetchChapter(nx)
 }
 
 function onPageShown() {
@@ -290,6 +328,8 @@ function onPageShown() {
       im.src = pageSrc(i)
     }
   }
+  // Within 2 pages of the end: warm the next chapter (P2.6).
+  if (pageIdx.value >= total.value - 3) preloadNextChapter()
   if (pageIdx.value >= total.value - 1) markReadDone()
 }
 
@@ -298,7 +338,7 @@ async function initStrip() {
   loaded.value = 0
   active = 0
   queue = []
-  maxSeen = resumePage.value
+  maxSeen.value = resumePage.value
   if (seenObserver) { seenObserver.disconnect(); seenObserver = null }
   await nextTick()
   cancelled = false
@@ -316,8 +356,9 @@ async function initStrip() {
       for (const e of entries) {
         if (!e.isIntersecting) continue
         const i = Number(e.target.dataset.idx)
-        if (i > maxSeen) {
-          maxSeen = i
+        if (i > maxSeen.value) {
+          maxSeen.value = i
+          if (total.value - i <= 3) preloadNextChapter()
           savePageProgress(progKey(), i)
           if (i >= resumePage.value) resumePage.value = 0
         }
@@ -351,7 +392,7 @@ async function load() {
   imgEls.value = []
   pageIdx.value = 0
   resumePage.value = 0
-  maxSeen = 0
+  maxSeen.value = 0
   try {
     ch.value = await chapterDetail(props.id)
     // Restore per-page progress (cleared once the chapter is marked read).
@@ -359,7 +400,7 @@ async function load() {
     if (saved > 0 && saved < ch.value.pages.length - 1) {
       if (store.readMode === 'paged') {
         pageIdx.value = saved
-        maxSeen = saved
+        maxSeen.value = saved
       } else {
         resumePage.value = saved
       }
@@ -374,11 +415,23 @@ async function load() {
   }
 }
 
+const showHelp = ref(false)
+
+function dirNext() { store.rtl ? prevPage() : nextPage() }
+function dirPrev() { store.rtl ? nextPage() : prevPage() }
+
+function scrubStrip(i) {
+  const els = document.querySelectorAll('.reader img.page')
+  if (els[i]) els[i].scrollIntoView({ block: 'start' })
+}
+
 function onKey(e) {
+  if (e.key === '?' || e.key === 'h') { showHelp.value = !showHelp.value; return }
+  if (e.key === 'Escape') { showHelp.value = false; return }
   if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return
   if (store.readMode === 'paged' && ch.value) {
-    if (e.key === 'ArrowRight') { e.preventDefault(); nextPage() }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); prevPage() }
+    if (e.key === 'ArrowRight') { e.preventDefault(); dirNext() }
+    else if (e.key === 'ArrowLeft') { e.preventDefault(); dirPrev() }
     return
   }
   if (e.key === 'ArrowRight' && ch.value?.next_id)
