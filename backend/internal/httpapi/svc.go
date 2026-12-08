@@ -118,11 +118,27 @@ type chapterReadOut struct {
 	ID        string       `json:"id"` // variant id actually being read
 	ChapterID string       `json:"chapter_id"`
 	Pages     []string     `json:"pages"`
-	SeriesID  string       `json:"series_id,omitempty"`
-	PrevID    string       `json:"prev_id,omitempty"`
-	NextID    string       `json:"next_id,omitempty"`
-	Label     string       `json:"label,omitempty"`
-	Variants  []variantOut `json:"variants,omitempty"`
+	// PageDims is parallel to Pages: a [width, height] entry per
+	// page, or nil (JSON null) where the dimensions are unknown.
+	// The reader reserves each strip page's box from its entry so
+	// the strip does not shift while pages load.
+	PageDims []*[2]int    `json:"pageDims"`
+	SeriesID string       `json:"series_id,omitempty"`
+	PrevID   string       `json:"prev_id,omitempty"`
+	NextID   string       `json:"next_id,omitempty"`
+	Label    string       `json:"label,omitempty"`
+	Variants []variantOut `json:"variants,omitempty"`
+}
+
+// pageDimsFor builds the PageDims array for a page list. The
+// chapter pipeline never holds page bytes at assembly time —
+// variant validation (probeOne) is HEAD / 1-byte ranged GETs —
+// so there is nothing to DecodeConfig without inventing a second
+// download per page. Entries stay nil until a real dims source
+// exists; the field is live end to end and the reader already
+// reserves boxes for any non-nil entry it receives.
+func pageDimsFor(pages []string) []*[2]int {
+	return make([]*[2]int, len(pages))
 }
 
 // ---------- helpers ----------
@@ -909,7 +925,7 @@ func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, er
 		return nil, err
 	}
 	return &chapterReadOut{
-		ID: ch.ID, Pages: ch.Pages, SeriesID: ch.SeriesID,
+		ID: ch.ID, Pages: ch.Pages, PageDims: pageDimsFor(ch.Pages), SeriesID: ch.SeriesID,
 		PrevID: ch.PrevID, NextID: ch.NextID, Label: ch.Label,
 	}, nil
 }
@@ -942,10 +958,10 @@ func (s *Server) readVariant(ctx context.Context, v *store.VariantRow) (out *cha
 	}
 	ch, err := s.store.GetChapter(v.ChapterID)
 	if err != nil {
-		return &chapterReadOut{ID: v.ID, ChapterID: v.ChapterID, Pages: pages, Label: v.Label}, nil
+		return &chapterReadOut{ID: v.ID, ChapterID: v.ChapterID, Pages: pages, PageDims: pageDimsFor(pages), Label: v.Label}, nil
 	}
 	out = &chapterReadOut{
-		ID: v.ID, ChapterID: ch.ID, Pages: pages, SeriesID: ch.SeriesID, Label: v.Label,
+		ID: v.ID, ChapterID: ch.ID, Pages: pages, PageDims: pageDimsFor(pages), SeriesID: ch.SeriesID, Label: v.Label,
 	}
 	// neighbors in reading order by sort_key (list order is newest-first):
 	// prev = greatest sort_key below current, next = smallest above.
