@@ -10,12 +10,23 @@ android {
 
     defaultConfig {
         minSdk = 21
-        versionCode = 1
-        // Mihon derives the extension-lib version from versionName when the
+        // Version authority is gradle.properties (§3.8):
+        // extVersionCode / extVersionName. Mihon derives the
+        // extension-lib version from versionName when the
         // tachiyomix.extensionLib float meta-data is absent:
         //   versionName.substringBeforeLast('.').toDoubleOrNull()
-        // "1.6" is in Mihon's SUPPORTED_LIB_VERSIONS.
-        versionName = "1.6.1"
+        // "1.7" must stay in Mihon's SUPPORTED_LIB_VERSIONS —
+        // bump the manifest meta-data instead if it ever is not.
+        versionCode = providers.gradleProperty("extVersionCode").get().toInt()
+        versionName = providers.gradleProperty("extVersionName").get()
+        // API base URL as a BuildConfig field (§3.8): staging
+        // builds override with -PapiBaseUrl=...
+        buildConfigField("String", "API_BASE_URL",
+            "\"" + providers.gradleProperty("apiBaseUrl").get() + "\"")
+    }
+
+    buildFeatures {
+        buildConfig = true
     }
 
     compileOptions {

@@ -4,24 +4,44 @@
     <aside class="rail">
       <RouterLink class="logo" to="/" aria-label="weeb-clone home" translate="no">weeb&#8212;clone</RouterLink>
       <nav class="railnav" aria-label="Primary">
-        <RouterLink to="/" :aria-current="nav==='home' ? 'page' : undefined">Home</RouterLink>
-        <RouterLink to="/browse" :aria-current="nav==='browse' ? 'page' : undefined">Browse</RouterLink>
-        <RouterLink to="/library" :aria-current="nav==='library' ? 'page' : undefined">Library</RouterLink>
-        <RouterLink v-if="store.advanced || store.advancedSession" to="/matches" :aria-current="nav==='matches' ? 'page' : undefined">Matches</RouterLink>
-        <RouterLink v-if="store.advanced || store.advancedSession" to="/advanced" :aria-current="nav==='advanced' ? 'page' : undefined">Advanced</RouterLink>
+        <RouterLink to="/" :aria-current="nav === 'home' ? 'page' : undefined">Home</RouterLink>
+        <RouterLink to="/browse" :aria-current="nav === 'browse' ? 'page' : undefined">Browse</RouterLink>
+        <RouterLink to="/library" :aria-current="nav === 'library' ? 'page' : undefined">Library</RouterLink>
+        <RouterLink
+          v-if="store.advanced || store.advancedSession"
+          to="/matches"
+          :aria-current="nav === 'matches' ? 'page' : undefined"
+          >Matches</RouterLink
+        >
+        <RouterLink
+          v-if="store.advanced || store.advancedSession"
+          to="/advanced"
+          :aria-current="nav === 'advanced' ? 'page' : undefined"
+          >Advanced</RouterLink
+        >
       </nav>
       <div class="railfoot">
         <div class="rf-stats" aria-label="Your reading stats">
-          <div><b>{{ libCount }}</b><span>in your library</span></div>
-          <div><b>{{ readCount }}</b><span>chapters read</span></div>
+          <div>
+            <b>{{ libCount }}</b
+            ><span>in your library</span>
+          </div>
+          <div>
+            <b>{{ readCount }}</b
+            ><span>chapters read</span>
+          </div>
         </div>
-        <button class="themerow" type="button" @click="store.advanced = !store.advanced"
-                :aria-pressed="store.advanced" title="Show which sources chapters come from">
+        <button
+          class="themerow"
+          type="button"
+          @click="store.advanced = !store.advanced"
+          :aria-pressed="store.advanced"
+          title="Show which sources chapters come from"
+        >
           <span class="tic" aria-hidden="true">⇄</span>
           <span>Source attribution {{ store.advanced ? 'on' : 'off' }}</span>
         </button>
-        <button class="themerow" type="button" @click="toggleTheme"
-                :aria-label="themeLabel" :title="themeLabel">
+        <button class="themerow" type="button" @click="toggleTheme" :aria-label="themeLabel" :title="themeLabel">
           <span class="tic" aria-hidden="true">{{ isDark ? '☾' : '☀' }}</span>
           <span>{{ isDark ? 'Dark theme' : 'Light theme' }}</span>
         </button>
@@ -33,8 +53,7 @@
         <div class="wrap">
           <div class="mast">
             <RouterLink class="logo" to="/" aria-label="weeb-clone home" translate="no">weeb&#8212;clone</RouterLink>
-            <button class="themebtn" type="button" @click="toggleTheme"
-                    :aria-label="themeLabel" :title="themeLabel">
+            <button class="themebtn" type="button" @click="toggleTheme" :aria-label="themeLabel" :title="themeLabel">
               <span aria-hidden="true">{{ isDark ? '☾' : '☀' }}</span>
             </button>
           </div>
@@ -46,17 +65,37 @@
           <form class="search" role="search" aria-label="Search manga" @submit.prevent="onSearch" autocomplete="off">
             <div class="searchbox">
               <label class="vh" for="q">Search manga titles</label>
-              <input type="search" id="q" v-model="q" placeholder="Search manga titles…"
-                     enterkeyhint="search" spellcheck="false"
-                     role="combobox" :aria-expanded="open" aria-autocomplete="list"
-                     aria-controls="search-suggest" :aria-activedescendant="activeId"
-                     @input="onInput" @keydown="onKey" @focus="onFocus" @blur="onBlur">
+              <input
+                type="search"
+                id="q"
+                v-model="q"
+                placeholder="Search manga titles…"
+                enterkeyhint="search"
+                spellcheck="false"
+                role="combobox"
+                :aria-expanded="open"
+                aria-autocomplete="list"
+                aria-controls="search-suggest"
+                :aria-activedescendant="activeId"
+                @input="onInput"
+                @keydown="onKey"
+                @focus="onFocus"
+                @blur="onBlur"
+              />
               <ul v-if="open" id="search-suggest" class="suggest" role="listbox" aria-label="Suggestions">
-                <li v-for="(s, i) in suggestions" :key="s.id" role="option"
-                    :id="`sug-${i}`" :aria-selected="i === activeIdx">
-                  <RouterLink :to="`/series/${s.id}`" @mousedown.prevent="goSeries(s.id)"
-                              :class="{ active: i === activeIdx }">
-                    <img :src="px(s.cover, 120)" alt="" width="30" height="43" loading="lazy">
+                <li
+                  v-for="(s, i) in suggestions"
+                  :key="s.id"
+                  role="option"
+                  :id="`sug-${i}`"
+                  :aria-selected="i === activeIdx"
+                >
+                  <RouterLink
+                    :to="`/series/${s.id}`"
+                    @mousedown.prevent="goSeries(s.id)"
+                    :class="{ active: i === activeIdx }"
+                  >
+                    <img :src="px(s.cover, 120)" alt="" width="30" height="43" loading="lazy" />
                     <span>{{ s.title }}</span>
                   </RouterLink>
                 </li>
@@ -86,8 +125,10 @@
       </main>
 
       <footer class="site-footer">
-        <div class="wrap"><b translate="no">weeb&#8212;clone</b> — a personal manga reader.
-          <RouterLink to="/privacy">Privacy</RouterLink> · <RouterLink to="/terms">Terms</RouterLink></div>
+        <div class="wrap">
+          <b translate="no">weeb&#8212;clone</b> — a personal manga reader.
+          <RouterLink to="/privacy">Privacy</RouterLink> · <RouterLink to="/terms">Terms</RouterLink>
+        </div>
       </footer>
     </div>
   </div>
@@ -95,13 +136,13 @@
   <button v-if="showTop" class="totop" @click="scrollTop" aria-label="Back to top">↑</button>
 
   <nav class="tabbar" aria-label="Primary">
-    <RouterLink to="/" :aria-current="nav==='home' ? 'page' : undefined">
+    <RouterLink to="/" :aria-current="nav === 'home' ? 'page' : undefined">
       <span class="ti" aria-hidden="true">Home</span><span class="tl">Index</span>
     </RouterLink>
-    <RouterLink to="/browse" :aria-current="nav==='browse' ? 'page' : undefined">
+    <RouterLink to="/browse" :aria-current="nav === 'browse' ? 'page' : undefined">
       <span class="ti" aria-hidden="true">Browse</span><span class="tl">Archive</span>
     </RouterLink>
-    <RouterLink to="/library" :aria-current="nav==='library' ? 'page' : undefined">
+    <RouterLink to="/library" :aria-current="nav === 'library' ? 'page' : undefined">
       <span class="ti" aria-hidden="true">Library</span><span class="tl">Saved</span>
     </RouterLink>
   </nav>
@@ -123,7 +164,9 @@ try {
   if (new URLSearchParams(location.search).get('advanced') === '1') {
     store.advancedSession = true
   }
-} catch { /* no URL to parse */ }
+} catch {
+  /* no URL to parse */
+}
 const q = ref('')
 const suggestions = ref([])
 const suggestLoading = ref(false)
@@ -138,10 +181,10 @@ const libCount = computed(() => Object.keys(store.library).length)
 const readCount = computed(() => Object.keys(store.read).length)
 const isDark = computed(() => {
   // track store.theme for reactivity
-  const t = store.theme
+  void store.theme
   return effectiveTheme() === 'dark'
 })
-const themeLabel = computed(() => isDark.value ? 'Switch to light theme' : 'Switch to dark theme')
+const themeLabel = computed(() => (isDark.value ? 'Switch to light theme' : 'Switch to dark theme'))
 
 // Dynamic hero: time-aware, reading-aware, occasionally unhinged.
 // The pool rebuilds when your library/stats change; a timer rotates the
@@ -150,7 +193,8 @@ const heroPool = computed(() => {
   const h = new Date().getHours()
   const lib = Object.values(store.library)
   const reads = readCount.value
-  const timeOfDay = h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'afternoon' : h >= 17 && h < 22 ? 'evening' : 'night'
+  const timeOfDay =
+    h >= 5 && h < 11 ? 'morning' : h >= 11 && h < 17 ? 'afternoon' : h >= 17 && h < 22 ? 'evening' : 'night'
 
   const pool = []
 
@@ -159,22 +203,32 @@ const heroPool = computed(() => {
 
   // Reading-based
   if (lib.length > 0) {
-    const titles = lib.slice(0, 2).map(b => b.title).filter(Boolean)
+    const titles = lib
+      .slice(0, 2)
+      .map((b) => b.title)
+      .filter(Boolean)
     if (titles.length) {
-      pool.push(
-        { t: 'Back for <span class="grad">more?</span>', s: `${titles.join(' and ')} missed you. Probably.` },
-      )
+      pool.push({ t: 'Back for <span class="grad">more?</span>', s: `${titles.join(' and ')} missed you. Probably.` })
     }
     if (lib.length >= 10) {
-      pool.push({ t: 'Certified <span class="grad">hoarder.</span>', s: `${lib.length} titles in your library. No regrets detected.` })
+      pool.push({
+        t: 'Certified <span class="grad">hoarder.</span>',
+        s: `${lib.length} titles in your library. No regrets detected.`,
+      })
     }
   }
   if (reads >= 50) {
-    pool.push({ t: '<span class="grad">Grinder</span> status.', s: `${reads} chapters deep. Touch grass? Never heard of it.` })
+    pool.push({
+      t: '<span class="grad">Grinder</span> status.',
+      s: `${reads} chapters deep. Touch grass? Never heard of it.`,
+    })
   } else if (reads > 0) {
     pool.push({ t: 'The pile <span class="grad">grows.</span>', s: `${reads} chapters down. The backlog fears you.` })
   } else {
-    pool.push({ t: 'Find your next <span class="grad">obsession.</span>', s: 'Hot series and fresh chapters, in a reader that stays out of the way.' })
+    pool.push({
+      t: 'Find your next <span class="grad">obsession.</span>',
+      s: 'Hot series and fresh chapters, in a reader that stays out of the way.',
+    })
   }
 
   // Hilarious wildcards (also from quotes.js)
@@ -210,7 +264,10 @@ function startHeroRotation() {
   heroTimer = setInterval(nextHero, HERO_ROTATE_MS)
 }
 function stopHeroRotation() {
-  if (heroTimer) { clearInterval(heroTimer); heroTimer = null }
+  if (heroTimer) {
+    clearInterval(heroTimer)
+    heroTimer = null
+  }
 }
 watch(showHero, startHeroRotation)
 document.addEventListener('visibilitychange', startHeroRotation)
@@ -219,7 +276,7 @@ onBeforeUnmount(() => {
   stopHeroRotation()
   document.removeEventListener('visibilitychange', startHeroRotation)
 })
-const activeId = computed(() => activeIdx.value >= 0 ? `sug-${activeIdx.value}` : undefined)
+const activeId = computed(() => (activeIdx.value >= 0 ? `sug-${activeIdx.value}` : undefined))
 const nav = computed(() => {
   if (route.name === 'home' || route.name === 'hot') return 'home'
   if (route.name === 'browse') return 'browse'
@@ -258,11 +315,14 @@ if (window.visualViewport) {
 }
 const reading = computed(() => route.name === 'chapter')
 
-watch(reading, on => {
-  document.body.classList.toggle('reading', on)
-  document.querySelector('meta[name="theme-color"]')
-    ?.setAttribute('content', on ? '#0a0a0a' : '#F9F8F6')
-}, { immediate: true })
+watch(
+  reading,
+  (on) => {
+    document.body.classList.toggle('reading', on)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', on ? '#0a0a0a' : '#F9F8F6')
+  },
+  { immediate: true },
+)
 
 function onSearch() {
   closeSuggest()

@@ -1,13 +1,21 @@
 <template>
   <li>
-    <RouterLink :to="to || `/series/${s.id}`"
-                @pointerenter="arm" @pointerleave="disarm"
-                @focus="fire" @pointerdown="fire">
-      <span class="cov"><span class="covz"><img :src="px(s.cover, 360)" alt="" width="180" height="258"
-           loading="lazy" decoding="async"></span></span>
+    <RouterLink
+      :to="to || `/series/${s.id}`"
+      @pointerenter="arm"
+      @pointerleave="disarm"
+      @focus="fire"
+      @pointerdown="fire"
+    >
+      <span class="cov"
+        ><span class="covz"
+          ><img :src="px(s.cover, 360)" alt="" width="180" height="258" loading="lazy" decoding="async" /></span
+      ></span>
       <span class="t">{{ s.title }}</span>
       <span class="m">
-        <template v-if="s.kind"><b class="type">{{ s.kind }}</b> · </template>{{ s.status }}<template v-if="s.year"> · {{ s.year }}</template>
+        <template v-if="s.kind"
+          ><b class="type">{{ s.kind }}</b> · </template
+        >{{ s.status }}<template v-if="s.year"> · {{ s.year }}</template>
       </span>
       <span v-if="s.tags && s.tags.length" class="tagrow">
         <i v-for="t in s.tags.slice(0, 3)" :key="t">{{ t }}</i>
@@ -28,6 +36,11 @@ function fire() {
   if (props.to && props.to.startsWith('/chapter/')) prefetchChapter(props.to.slice(9))
   else prefetchSeries(props.s.id)
 }
-function arm() { clearTimeout(timer); timer = setTimeout(fire, 90) }
-function disarm() { clearTimeout(timer) }
+function arm() {
+  clearTimeout(timer)
+  timer = setTimeout(fire, 90)
+}
+function disarm() {
+  clearTimeout(timer)
+}
 </script>

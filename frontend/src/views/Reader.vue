@@ -1,12 +1,12 @@
 <template>
   <div v-if="error" class="error" role="alert">
-    <template v-if="errorMsg">{{ errorMsg }}<a v-if="errLink" :href="errLink" target="_blank" rel="noopener"> Open it there ↗</a></template>
+    <template v-if="errorMsg"
+      >{{ errorMsg }}<a v-if="errLink" :href="errLink" target="_blank" rel="noopener"> Open it there ↗</a></template
+    >
     <template v-else>Could not load. Check your connection and try again.</template>
   </div>
   <template v-else-if="ch">
-    <RouterLink class="back" :to="`/series/${ch.series_id}`">
-      &larr; {{ ch.label || 'Chapters' }}
-    </RouterLink>
+    <RouterLink class="back" :to="`/series/${ch.series_id}`"> &larr; {{ ch.label || 'Chapters' }} </RouterLink>
     <h1 class="vh">{{ ch.label || 'Chapter' }}</h1>
 
     <details class="settings">
@@ -15,9 +15,15 @@
         <fieldset>
           <legend>Reading mode</legend>
           <div class="seg" role="group" aria-label="Reading mode">
-            <button v-for="[v, l] in modes" :key="v" type="button"
-                    :aria-pressed="store.readMode === v"
-                    @click="store.readMode = v">{{ l }}</button>
+            <button
+              v-for="[v, l] in modes"
+              :key="v"
+              type="button"
+              :aria-pressed="store.readMode === v"
+              @click="store.readMode = v"
+            >
+              {{ l }}
+            </button>
           </div>
           <p class="hint">Paged shows one page at a time — swipe, tap the edges, or use ← →.</p>
         </fieldset>
@@ -36,27 +42,46 @@
         <fieldset>
           <legend>Image quality</legend>
           <div class="seg" role="group" aria-label="Image quality">
-            <button v-for="[v, l] in qualities" :key="v" type="button"
-                    :aria-pressed="store.quality === v" :title="qdesc[v]"
-                    @click="setQuality(v)">{{ l }}</button>
+            <button
+              v-for="[v, l] in qualities"
+              :key="v"
+              type="button"
+              :aria-pressed="store.quality === v"
+              :title="qdesc[v]"
+              @click="setQuality(v)"
+            >
+              {{ l }}
+            </button>
           </div>
           <p class="hint">Lower quality loads faster on slow connections.</p>
         </fieldset>
         <fieldset v-if="advanced && ch.variants && ch.variants.length > 1">
           <legend>Chapter source</legend>
           <div class="seg" role="group" aria-label="Chapter source">
-            <button v-for="v in ch.variants" :key="v.id" type="button"
-                    :aria-pressed="v.id === ch.id"
-                    @click="switchVariant(v)">{{ v.source_name }}<span v-if="v.page_count"> · {{ v.page_count }}p</span></button>
+            <button
+              v-for="v in ch.variants"
+              :key="v.id"
+              type="button"
+              :aria-pressed="v.id === ch.id"
+              @click="switchVariant(v)"
+            >
+              {{ v.source_name }}<span v-if="v.page_count"> · {{ v.page_count }}p</span>
+            </button>
           </div>
           <p class="hint">The same chapter from another source. Your choice is remembered for this chapter.</p>
         </fieldset>
         <fieldset v-if="store.readMode === 'strip'">
           <legend>Parallel downloads</legend>
           <div class="seg" role="group" aria-label="Parallel downloads">
-            <button v-for="n in [1, 2, 4, 6]" :key="n" type="button"
-                    :aria-pressed="store.parallel === n"
-                    @click="store.parallel = n">{{ n }}</button>
+            <button
+              v-for="n in [1, 2, 4, 6]"
+              :key="n"
+              type="button"
+              :aria-pressed="store.parallel === n"
+              @click="store.parallel = n"
+            >
+              {{ n }}
+            </button>
           </div>
           <p class="hint">How many pages download at once. Higher is faster on good Wi-Fi.</p>
         </fieldset>
@@ -75,22 +100,48 @@
       </div>
     </div>
 
-    <div v-if="store.readMode === 'strip'" class="pbar" role="progressbar" aria-label="Pages loaded"
-         :aria-valuemin="0" :aria-valuemax="total" :aria-valuenow="loaded">
-      <i :style="{ width: (total ? loaded / total * 100 : 0) + '%' }"></i>
+    <div
+      v-if="store.readMode === 'strip'"
+      class="pbar"
+      role="progressbar"
+      aria-label="Pages loaded"
+      :aria-valuemin="0"
+      :aria-valuemax="total"
+      :aria-valuenow="loaded"
+    >
+      <i :style="{ width: (total ? (loaded / total) * 100 : 0) + '%' }"></i>
     </div>
     <p v-if="store.readMode === 'strip'" class="pcount" role="status">{{ loaded }} / {{ total }} pages</p>
-    <input v-if="store.readMode === 'strip' && total > 1" class="scrub strip-scrub" type="range"
-           min="0" :max="total - 1" step="1" :value="maxSeen" aria-label="Jump to page"
-           @input="scrubStrip(Number($event.target.value))">
+    <input
+      v-if="store.readMode === 'strip' && total > 1"
+      class="scrub strip-scrub"
+      type="range"
+      min="0"
+      :max="total - 1"
+      step="1"
+      :value="maxSeen"
+      aria-label="Jump to page"
+      @input="scrubStrip(Number($event.target.value))"
+    />
 
     <!-- paged mode -->
-    <div v-if="store.readMode === 'paged' && total" class="paged" :class="{ zen: zenMode }"
-         @touchstart.passive="tsX = $event.touches[0].clientX"
-         @touchend="onSwipe">
-      <img :key="pageIdx" class="ppage" :src="pageSrc(pageIdx)"
-           :alt="`Page ${pageIdx + 1} of ${total}`" decoding="async" fetchpriority="high"
-           @load="onPageShown" @error="onPagedError">
+    <div
+      v-if="store.readMode === 'paged' && total"
+      class="paged"
+      :class="{ zen: zenMode }"
+      @touchstart.passive="tsX = $event.touches[0].clientX"
+      @touchend="onSwipe"
+    >
+      <img
+        :key="pageIdx"
+        class="ppage"
+        :src="pageSrc(pageIdx)"
+        :alt="`Page ${pageIdx + 1} of ${total}`"
+        decoding="async"
+        fetchpriority="high"
+        @load="onPageShown"
+        @error="onPagedError"
+      />
       <button class="tapzone left" type="button" aria-label="Previous page" @click="dirPrev"></button>
       <button class="tapzone mid" type="button" aria-label="Toggle controls" @click="toggleChrome"></button>
       <button class="tapzone right" type="button" aria-label="Next page" @click="dirNext"></button>
@@ -104,7 +155,9 @@
       </Transition>
       <Transition name="zfade">
         <nav v-if="zenMode && chromeVisible" class="zen-bottom" aria-label="Chapter navigation">
-          <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`">&larr; Prev ch.</RouterLink>
+          <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
+            >&larr; Prev ch.</RouterLink
+          >
           <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch.</button>
           <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. &rarr;</RouterLink>
           <button v-else class="btn btn-sm" disabled>Next ch.</button>
@@ -113,23 +166,36 @@
       <div v-if="!zenMode" class="pagebar" role="status">
         <button class="btn btn-ghost btn-sm" :disabled="pageIdx <= 0" @click="prevPage">←</button>
         <span class="mono">{{ pageIdx + 1 }} / {{ total }}</span>
-        <input class="scrub" type="range" min="0" :max="total - 1" step="1"
-               :value="pageIdx" aria-label="Jump to page"
-               @input="pageIdx = Number($event.target.value)">
+        <input
+          class="scrub"
+          type="range"
+          min="0"
+          :max="total - 1"
+          step="1"
+          :value="pageIdx"
+          aria-label="Jump to page"
+          @input="pageIdx = Number($event.target.value)"
+        />
         <button class="btn btn-ghost btn-sm" :disabled="pageIdx >= total - 1" @click="nextPage">→</button>
       </div>
     </div>
 
     <!-- long strip mode -->
     <div v-else-if="store.readMode === 'strip'" class="reader">
-      <img v-for="(p, i) in ch.pages" :key="p" class="page"
-           :data-src="px(p, qWidth())" :data-pending="pending[i] ? '1' : undefined"
-           :alt="`Page ${i + 1} of ${total}`" width="800" decoding="async"
-           :ref="el => imgEls[i] = el">
+      <img
+        v-for="(p, i) in ch.pages"
+        :key="p"
+        class="page"
+        :data-src="px(p, qWidth())"
+        :data-pending="pending[i] ? '1' : undefined"
+        :alt="`Page ${i + 1} of ${total}`"
+        width="800"
+        decoding="async"
+        :ref="(el) => (imgEls[i] = el)"
+      />
     </div>
 
-    <button v-if="resumePage > 0 && store.readMode === 'strip'" class="resume-fab"
-            type="button" @click="resumeStrip">
+    <button v-if="resumePage > 0 && store.readMode === 'strip'" class="resume-fab" type="button" @click="resumeStrip">
       Resume · {{ resumePage + 1 }} / {{ total }}
     </button>
 
@@ -155,7 +221,15 @@
 
 <script setup>
 import { ref, reactive, computed, watch, nextTick, onBeforeUnmount } from 'vue'
-import { chapterDetail, invalidateChapter, px, readerWidth, QUALITY_WIDTH, clearPicksCache, setChapterChoice, pageAlternates } from '../api.js'
+import {
+  chapterDetail,
+  invalidateChapter,
+  px,
+  QUALITY_WIDTH,
+  clearPicksCache,
+  setChapterChoice,
+  pageAlternates,
+} from '../api.js'
 import { store, markChapterRead, savePageProgress, advancedMode } from '../store.js'
 import { useRouter } from 'vue-router'
 
@@ -183,11 +257,15 @@ const isMobileView = () => window.matchMedia('(max-width: 43.99rem)').matches
 function pokeChrome() {
   chromeVisible.value = true
   clearTimeout(chromeTimer)
-  chromeTimer = setTimeout(() => { chromeVisible.value = false }, 2800)
+  chromeTimer = setTimeout(() => {
+    chromeVisible.value = false
+  }, 2800)
 }
 function toggleChrome() {
-  if (chromeVisible.value) { chromeVisible.value = false; clearTimeout(chromeTimer) }
-  else pokeChrome()
+  if (chromeVisible.value) {
+    chromeVisible.value = false
+    clearTimeout(chromeTimer)
+  } else pokeChrome()
 }
 function enterZen() {
   if (!isMobileView()) return
@@ -204,10 +282,18 @@ function exitZen() {
   document.body.style.overflow = ''
 }
 
-const modes = [['strip', 'Long strip'], ['paged', 'Paged']]
-const qualities = [['low', 'Low'], ['med', 'Medium'], ['high', 'High'], ['orig', 'Original']]
+const modes = [
+  ['strip', 'Long strip'],
+  ['paged', 'Paged'],
+]
+const qualities = [
+  ['low', 'Low'],
+  ['med', 'Medium'],
+  ['high', 'High'],
+  ['orig', 'Original'],
+]
 const qdesc = { low: '600px — fastest', med: '900px — balanced', high: '1200px — sharp', orig: 'full size — slowest' }
-const total = computed(() => ch.value ? ch.value.pages.length : 0)
+const total = computed(() => (ch.value ? ch.value.pages.length : 0))
 const qWidth = () => QUALITY_WIDTH[store.quality] ?? 900
 // Silent page swaps (silent-merge A4/D4): when a page image
 // fails, its alternate (same page, another variant) replaces it
@@ -215,7 +301,7 @@ const qWidth = () => QUALITY_WIDTH[store.quality] ?? 900
 // page gets exactly one swap attempt.
 const altSrc = reactive({})
 const altTried = new Set()
-const pageSrc = i => ch.value ? px(altSrc[i] ?? ch.value.pages[i], qWidth()) : ''
+const pageSrc = (i) => (ch.value ? px(altSrc[i] ?? ch.value.pages[i], qWidth()) : '')
 
 async function swapAlternate(i) {
   if (!ch.value || altTried.has(i)) return false
@@ -223,11 +309,13 @@ async function swapAlternate(i) {
   try {
     const r = await pageAlternates(ch.value.chapter_id || props.id, i)
     const cur = ch.value.pages[i]
-    const alt = (r.alternates || []).find(u => u && u !== cur)
+    const alt = (r.alternates || []).find((u) => u && u !== cur)
     if (!alt) return false
     altSrc[i] = alt
     return true
-  } catch { return false }
+  } catch {
+    return false
+  }
 }
 
 let queue = []
@@ -241,7 +329,11 @@ const progKey = () => (ch.value && ch.value.chapter_id) || props.id
 
 async function switchVariant(v) {
   if (!ch.value || v.id === ch.value.id) return
-  try { await setChapterChoice(ch.value.chapter_id, v.id) } catch { /* switch anyway */ }
+  try {
+    await setChapterChoice(ch.value.chapter_id, v.id)
+  } catch {
+    /* switch anyway */
+  }
   invalidateChapter(props.id)
   invalidateChapter(ch.value.chapter_id)
   router.push(`/chapter/${v.id}`)
@@ -252,7 +344,10 @@ function markReadDone() {
     markChapterRead({ ...ch.value, id: progKey() })
     clearPicksCache()
   }
-  if (seenObserver) { seenObserver.disconnect(); seenObserver = null }
+  if (seenObserver) {
+    seenObserver.disconnect()
+    seenObserver = null
+  }
 }
 
 function pump() {
@@ -262,7 +357,7 @@ function pump() {
     if (!img || img.dataset.done) continue
     img.dataset.done = '1'
     active++
-    const done = ok => {
+    const done = (_ok) => {
       active--
       if (cancelled) return
       const i = Number(img.dataset.idx)
@@ -274,14 +369,18 @@ function pump() {
       pump()
     }
     img.addEventListener('load', () => done(true), { once: true })
-    img.addEventListener('error', async () => {
-      const i = Number(img.dataset.idx)
-      if (await swapAlternate(i)) {
-        img.addEventListener('load', () => done(true), { once: true })
-        img.addEventListener('error', () => done(false), { once: true })
-        img.src = pageSrc(i)
-      } else done(false)
-    }, { once: true })
+    img.addEventListener(
+      'error',
+      async () => {
+        const i = Number(img.dataset.idx)
+        if (await swapAlternate(i)) {
+          img.addEventListener('load', () => done(true), { once: true })
+          img.addEventListener('error', () => done(false), { once: true })
+          img.src = pageSrc(i)
+        } else done(false)
+      },
+      { once: true },
+    )
     img.src = img.dataset.src
   }
 }
@@ -339,20 +438,25 @@ async function initStrip() {
   active = 0
   queue = []
   maxSeen.value = resumePage.value
-  if (seenObserver) { seenObserver.disconnect(); seenObserver = null }
+  if (seenObserver) {
+    seenObserver.disconnect()
+    seenObserver = null
+  }
   await nextTick()
   cancelled = false
   // Query DOM directly: Vue template-ref timing is unreliable here
   // (refs may not be populated yet when elements are reused across renders).
   const els = Array.from(document.querySelectorAll('.reader img.page'))
-  els.forEach((img, i) => { img.dataset.idx = i })
+  els.forEach((img, i) => {
+    img.dataset.idx = i
+  })
   // Prioritize loading from the resume point so jumping back in is fast.
   const start = resumePage.value || 0
   queue = [...els.slice(start), ...els.slice(0, start)]
   // Track the furthest page actually seen: marks read at the end and
   // saves resume progress continuously.
   if ('IntersectionObserver' in window && els.length) {
-    seenObserver = new IntersectionObserver(entries => {
+    seenObserver = new IntersectionObserver((entries) => {
       for (const e of entries) {
         if (!e.isIntersecting) continue
         const i = Number(e.target.dataset.idx)
@@ -365,7 +469,7 @@ async function initStrip() {
         if (i >= total.value - 1) markReadDone()
       }
     })
-    els.forEach(img => seenObserver.observe(img))
+    els.forEach((img) => seenObserver.observe(img))
   }
   pump()
 }
@@ -382,7 +486,10 @@ async function load() {
   for (const k of Object.keys(altSrc)) delete altSrc[k]
   altTried.clear()
   cancelled = true
-  if (seenObserver) { seenObserver.disconnect(); seenObserver = null }
+  if (seenObserver) {
+    seenObserver.disconnect()
+    seenObserver = null
+  }
   ch.value = null
   error.value = false
   errorMsg.value = ''
@@ -417,8 +524,12 @@ async function load() {
 
 const showHelp = ref(false)
 
-function dirNext() { store.rtl ? prevPage() : nextPage() }
-function dirPrev() { store.rtl ? nextPage() : prevPage() }
+function dirNext() {
+  store.rtl ? prevPage() : nextPage()
+}
+function dirPrev() {
+  store.rtl ? nextPage() : prevPage()
+}
 
 function scrubStrip(i) {
   const els = document.querySelectorAll('.reader img.page')
@@ -426,34 +537,58 @@ function scrubStrip(i) {
 }
 
 function onKey(e) {
-  if (e.key === '?' || e.key === 'h') { showHelp.value = !showHelp.value; return }
-  if (e.key === 'Escape') { showHelp.value = false; return }
-  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return
-  if (store.readMode === 'paged' && ch.value) {
-    if (e.key === 'ArrowRight') { e.preventDefault(); dirNext() }
-    else if (e.key === 'ArrowLeft') { e.preventDefault(); dirPrev() }
+  if (e.key === '?' || e.key === 'h') {
+    showHelp.value = !showHelp.value
     return
   }
-  if (e.key === 'ArrowRight' && ch.value?.next_id)
-    router.push(`/chapter/${ch.value.next_id}`)
-  if (e.key === 'ArrowLeft' && ch.value?.prev_id)
-    router.push(`/chapter/${ch.value.prev_id}`)
+  if (e.key === 'Escape') {
+    showHelp.value = false
+    return
+  }
+  if (/INPUT|SELECT|TEXTAREA/.test(document.activeElement?.tagName || '')) return
+  if (store.readMode === 'paged' && ch.value) {
+    if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      dirNext()
+    } else if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      dirPrev()
+    }
+    return
+  }
+  if (e.key === 'ArrowRight' && ch.value?.next_id) router.push(`/chapter/${ch.value.next_id}`)
+  if (e.key === 'ArrowLeft' && ch.value?.prev_id) router.push(`/chapter/${ch.value.prev_id}`)
 }
 
 watch(() => props.id, load, { immediate: true })
-watch(() => store.parallel, () => { if (store.readMode === 'strip') pump() })
+watch(
+  () => store.parallel,
+  () => {
+    if (store.readMode === 'strip') pump()
+  },
+)
 // Persist paged-mode position continuously.
-watch(pageIdx, v => { if (ch.value) savePageProgress(progKey(), v) })
-watch(() => store.readMode, m => {
-  if (m === 'strip' && ch.value) { exitZen(); initStrip() }
-  else if (m === 'paged' && ch.value) enterZen()
-  else cancelled = true
+watch(pageIdx, (v) => {
+  if (ch.value) savePageProgress(progKey(), v)
 })
+watch(
+  () => store.readMode,
+  (m) => {
+    if (m === 'strip' && ch.value) {
+      exitZen()
+      initStrip()
+    } else if (m === 'paged' && ch.value) enterZen()
+    else cancelled = true
+  },
+)
 document.addEventListener('keydown', onKey)
 onBeforeUnmount(() => {
   cancelled = true
   clearTimeout(chromeTimer)
-  if (seenObserver) { seenObserver.disconnect(); seenObserver = null }
+  if (seenObserver) {
+    seenObserver.disconnect()
+    seenObserver = null
+  }
   document.body.style.overflow = ''
   document.removeEventListener('keydown', onKey)
 })

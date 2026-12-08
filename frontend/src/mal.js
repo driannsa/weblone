@@ -9,7 +9,7 @@
 import { seriesDetail, malList, malUpdate, malResolve, malResolveTitles } from './api.js'
 import { store } from './store.js'
 
-const sleep = ms => new Promise(r => setTimeout(r, ms))
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 // Furthest chapter read locally, as a whole chapter number: the max
 // over explicitly-read chapters and the chapter just before the
@@ -28,7 +28,7 @@ function localProgress(detail) {
     // or by chosen variant id depending on who set it; everything
     // numbered below it counts as read. (The chapter list arrives
     // newest-first, so compare numbers, never positions.)
-    const ptr = chs.find(c => c.id === p.chapterId || c.chosen_variant_id === p.chapterId)
+    const ptr = chs.find((c) => c.id === p.chapterId || c.chosen_variant_id === p.chapterId)
     if (ptr && typeof ptr.number === 'number') {
       for (const ch of chs) {
         if (typeof ch.number === 'number' && ch.number < ptr.number) {
@@ -48,9 +48,7 @@ function localProgress(detail) {
 // chapter in the list. The marker stores the chapter's chosen
 // variant id, the same key the reader's own progress uses.
 function applyPull(detail, count) {
-  const chs = (detail.chapters || [])
-    .filter(ch => typeof ch.number === 'number')
-    .sort((a, b) => a.number - b.number)
+  const chs = (detail.chapters || []).filter((ch) => typeof ch.number === 'number').sort((a, b) => a.number - b.number)
   let next = null
   let last = null
   for (const ch of chs) {
@@ -127,18 +125,23 @@ export async function syncMal(onStep) {
   }
 
   // MAL -> local library (entries the app has never seen).
-  const missing = [...byMal.keys()].filter(id => !seenMal.has(id))
+  const missing = [...byMal.keys()].filter((id) => !seenMal.has(id))
   const doImport = async (malId, hit) => {
     if (store.library[hit.series_id]) return
     store.library[hit.series_id] = {
-      title: hit.title, cover: hit.cover, tags: [], addedAt: Date.now(),
+      title: hit.title,
+      cover: hit.cover,
+      tags: [],
+      addedAt: Date.now(),
     }
     report.imported++
     const rc = byMal.get(malId).list_status?.num_chapters_read || 0
     if (rc > 0) {
       try {
         applyPull(await seriesDetail(hit.series_id), rc)
-      } catch { /* progress pull is best effort */ }
+      } catch {
+        /* progress pull is best effort */
+      }
     }
   }
   if (missing.length) {
@@ -164,8 +167,10 @@ export async function syncMal(onStep) {
       onStep?.(`Matching MAL entries by title — ${i + batch.length} of ${unresolved.length}`)
       let out = null
       try {
-        out = await malResolveTitles(batch.map(id => ({ mal_id: id, titles: titleSet(byMal.get(id)) })))
-      } catch { /* failures land in unmapped below */ }
+        out = await malResolveTitles(batch.map((id) => ({ mal_id: id, titles: titleSet(byMal.get(id)) })))
+      } catch {
+        /* failures land in unmapped below */
+      }
       for (const malId of batch) {
         const hit = out?.matches?.[String(malId)]
         if (hit) await doImport(malId, hit)
@@ -181,7 +186,7 @@ export async function syncMal(onStep) {
 function titleSet(entry) {
   const t = entry.node.alternative_titles || {}
   const all = [entry.node.title, t.en, t.ja, ...(t.synonyms || [])]
-  return [...new Set(all.filter(x => x && x.trim()))]
+  return [...new Set(all.filter((x) => x && x.trim()))]
 }
 
 function shortErr(e) {

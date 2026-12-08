@@ -8,7 +8,9 @@ async function fail(r) {
   try {
     const b = await r.json()
     if (b && b.error) msg = b.error
-  } catch { /* keep the generic message */ }
+  } catch {
+    /* keep the generic message */
+  }
   const e = new Error(msg)
   e.status = r.status
   throw e
@@ -22,7 +24,8 @@ export async function api(path, opts) {
 
 async function put(path, body) {
   const r = await fetch(path, {
-    method: 'PUT', headers: { 'Content-Type': 'application/json' },
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!r.ok) await fail(r)
@@ -35,7 +38,8 @@ async function post(path) {
 }
 async function postBody(path, body) {
   const r = await fetch(path, {
-    method: 'POST', headers: { 'Content-Type': 'application/json' },
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
   if (!r.ok) await fail(r)
@@ -49,20 +53,25 @@ async function postBody(path, body) {
  * its own account's link. (The short-lived wc_mal_key from the
  * key-gate design is cleaned up here; nothing reads it
  * anymore.) */
-try { localStorage.removeItem('wc_mal_key') } catch { /* ignore */ }
+try {
+  localStorage.removeItem('wc_mal_key')
+} catch {
+  /* ignore */
+}
 // Silent-merge A4: alternate upstream URLs for one page of a
 // chapter (from its other variants), for silent in-reader swaps.
 export const pageAlternates = (chapterId, n) => api(`/api/chapter/${chapterId}/page/${n}/alternates`)
 // Advanced mode (silent-merge D5): merge internals, owner-gated.
 export const advancedOverview = () => api('/api/advanced/overview')
-export const seriesDebug = id => api(`/api/series/${id}/debug`)
-export const resyncSeries = id => post(`/api/series/${id}/resync`)
+export const seriesDebug = (id) => api(`/api/series/${id}/debug`)
+export const resyncSeries = (id) => post(`/api/series/${id}/resync`)
 export const runDiscoveryNow = () => post('/api/discovery/run')
 export const malStatus = () => api('/api/mal/status')
 export const malList = () => api('/api/mal/list')
 export const malUpdate = (malId, fields) => postBody('/api/mal/update', { mal_id: malId, ...fields })
-export const malResolve = (seriesIds, malIds) => postBody('/api/mal/resolve', { series_ids: seriesIds, mal_ids: malIds })
-export const malResolveTitles = entries => postBody('/api/mal/resolve-titles', { entries })
+export const malResolve = (seriesIds, malIds) =>
+  postBody('/api/mal/resolve', { series_ids: seriesIds, mal_ids: malIds })
+export const malResolveTitles = (entries) => postBody('/api/mal/resolve-titles', { entries })
 export const malUnlink = () => post('/api/mal/unlink')
 export const malLogout = () => post('/api/mal/logout')
 
@@ -72,8 +81,8 @@ export const setSourcePolicy = (seriesId, source, mode) =>
 export const setChapterChoice = (chapterId, variantId) =>
   put(`/api/chapters/${encodeURIComponent(chapterId)}/choice`, { variant_id: variantId || '' })
 export const pendingMatches = () => api('/api/matches/pending')
-export const acceptMatch = id => post(`/api/matches/${encodeURIComponent(id)}/accept`)
-export const rejectMatch = id => post(`/api/matches/${encodeURIComponent(id)}/reject`)
+export const acceptMatch = (id) => post(`/api/matches/${encodeURIComponent(id)}/accept`)
+export const rejectMatch = (id) => post(`/api/matches/${encodeURIComponent(id)}/reject`)
 
 export const hot = (sort = 'weekly_views') => api(`/api/hot?sort=${sort}`)
 export const latest = (page = 1) => api(`/api/latest/${page}`)
@@ -103,7 +112,7 @@ export const series = (id, page) => {
 }
 export const seriesChapters = (id, { offset = 0, limit = 100, order = 'desc' } = {}) =>
   api(`/api/series/${encodeURIComponent(id)}/chapters?offset=${offset}&limit=${limit}&order=${order}`)
-export const chapter = id => api(`/api/chapter/${encodeURIComponent(id)}`)
+export const chapter = (id) => api(`/api/chapter/${encodeURIComponent(id)}`)
 
 /**
  * Hover prefetch: when the user points at a series card or a chapter row we
@@ -119,7 +128,10 @@ const chapterCache = new Map()
 function warm(cache, id, load) {
   const hit = cache.get(id)
   if (hit && Date.now() - hit.t < PREFETCH_TTL) return hit.p
-  const p = load(id).catch(e => { cache.delete(id); throw e })
+  const p = load(id).catch((e) => {
+    cache.delete(id)
+    throw e
+  })
   cache.set(id, { p, t: Date.now() })
   // Perf plan P7: hover-prefetch caches are capped (LRU, 64
   // entries) so enthusiastic browsing cannot grow them forever.
@@ -132,8 +144,11 @@ export function prefetchSeries(id) {
   const p = warm(seriesCache, id, series)
   // also warm the cover at the size the series header uses, plus the
   // "You may also like" computation, so the whole page paints at once
-  p.then(d => {
-    if (d && d.cover) { const im = new Image(); im.src = px(d.cover, 420) }
+  p.then((d) => {
+    if (d && d.cover) {
+      const im = new Image()
+      im.src = px(d.cover, 420)
+    }
     if (d) similar(d).catch(() => {})
   }).catch(() => {})
 }
@@ -141,29 +156,47 @@ export function seriesDetail(id, page) {
   const key = page ? `${id}|${page.offset || 0}|${page.limit || 100}|${page.order || 'desc'}` : id
   return warm(seriesCache, key, () => series(id, page))
 }
-export function invalidateSeries(id) { seriesCache.delete(id) }
+export function invalidateSeries(id) {
+  seriesCache.delete(id)
+}
 
 export function prefetchChapter(id) {
   if (!id) return
   const p = warm(chapterCache, id, chapter)
   // Perf plan P2.6 / revision §2.6: also preload the first two
   // page images, so opening the chapter paints instantly.
-  p.then(d => {
-    if (d && d.pages) for (const u of d.pages.slice(0, 2)) {
-      const im = new Image(); im.src = px(u, readerWidth())
-    }
+  p.then((d) => {
+    if (d && d.pages)
+      for (const u of d.pages.slice(0, 2)) {
+        const im = new Image()
+        im.src = px(u, readerWidth())
+      }
   }).catch(() => {})
 }
-export function chapterDetail(id) { return warm(chapterCache, id, chapter) }
-export function invalidateChapter(id) { chapterCache.delete(id) }
+export function chapterDetail(id) {
+  return warm(chapterCache, id, chapter)
+}
+export function invalidateChapter(id) {
+  chapterCache.delete(id)
+}
 
-export function browse({ text = '', tags = [], exTags = [], statuses = [], types = [],
-    sort = 'Best Match', order = 'Descending', official = 'Any', anime = 'Any', adult = 'Any' } = {}) {
+export function browse({
+  text = '',
+  tags = [],
+  exTags = [],
+  statuses = [],
+  types = [],
+  sort = 'Best Match',
+  order = 'Descending',
+  official = 'Any',
+  anime = 'Any',
+  adult = 'Any',
+} = {}) {
   const qs = new URLSearchParams({ text, sort, order })
-  tags.forEach(t => qs.append('tag', t))
-  exTags.forEach(t => qs.append('extag', t))
-  statuses.forEach(s => qs.append('status', s))
-  types.forEach(t => qs.append('type', t))
+  tags.forEach((t) => qs.append('tag', t))
+  exTags.forEach((t) => qs.append('extag', t))
+  statuses.forEach((s) => qs.append('status', s))
+  types.forEach((t) => qs.append('type', t))
   if (official !== 'Any') qs.set('official', official)
   if (anime !== 'Any') qs.set('anime', anime)
   if (adult !== 'Any') qs.set('adult', adult)
@@ -199,33 +232,41 @@ export async function bestPicks() {
   }
   const ids = [...needDetail].slice(0, 6)
   if (ids.length) {
-    const details = await Promise.all(ids.map(id => series(id).catch(() => null)))
+    const details = await Promise.all(ids.map((id) => series(id).catch(() => null)))
     for (const d of details) {
       if (!d) continue
       const w = store.library[d.id] ? 2 : 1.5
       for (const t of d.tags || []) prof.set(t, (prof.get(t) || 0) + w)
     }
   }
-  if (!prof.size) { picksCache = []; return picksCache }
+  if (!prof.size) {
+    picksCache = []
+    return picksCache
+  }
   let pool = []
   try {
     pool = (await browse({ sort: 'Popularity', order: 'Descending' })) || []
-  } catch { picksCache = []; return picksCache }
+  } catch {
+    picksCache = []
+    return picksCache
+  }
   picksCache = pool
-    .filter(c => !known.has(c.id))
-    .map(c => {
+    .filter((c) => !known.has(c.id))
+    .map((c) => {
       let sc = 0
       for (const t of c.tags || []) sc += prof.get(t) || 0
       return { ...c, _score: sc }
     })
-    .filter(c => c._score > 0)
+    .filter((c) => c._score > 0)
     .sort((a, b) => b._score - a._score)
     .slice(0, 10)
   return picksCache
 }
 
 /** Invalidate the picks cache when the taste signal changes. */
-export function clearPicksCache() { picksCache = null }
+export function clearPicksCache() {
+  picksCache = null
+}
 
 /** Screen-width budget for reader pages. */
 export function readerWidth() {
@@ -248,12 +289,14 @@ export async function similar(s) {
   if (tags.length) {
     try {
       cands = (await browse({ tags, sort: 'Popularity', order: 'Descending' })) || []
-    } catch { /* fall through empty */ }
+    } catch {
+      /* fall through empty */
+    }
   }
   const tset = new Set(s.tags || [])
   const scored = cands
-    .filter(c => c.id !== s.id)
-    .map(c => {
+    .filter((c) => c.id !== s.id)
+    .map((c) => {
       const cs = new Set(c.tags || [])
       let inter = 0
       for (const t of tset) if (cs.has(t)) inter++
@@ -263,7 +306,7 @@ export async function similar(s) {
       if (s.kind && c.kind && s.kind === c.kind) score += 0.1
       return { ...c, _score: Math.round(score * 100) / 100 }
     })
-    .filter(c => c._score > 0)
+    .filter((c) => c._score > 0)
     .sort((a, b) => b._score - a._score)
     .slice(0, 8)
   simCache.set(s.id, scored)
@@ -271,4 +314,4 @@ export async function similar(s) {
 }
 
 export const QUALITY_WIDTH = QW
-export const esc = s => String(s ?? '')
+export const esc = (s) => String(s ?? '')

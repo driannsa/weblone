@@ -9,20 +9,22 @@ export function initVitals() {
       const body = JSON.stringify({ name, value: Math.round(value * 1000) / 1000, route: location.hash || '/' })
       if (navigator.sendBeacon) navigator.sendBeacon('/api/vitals', new Blob([body], { type: 'application/json' }))
       else fetch('/api/vitals', { method: 'POST', body, keepalive: true }).catch(() => {})
-    } catch { /* vitals must never break the app */ }
+    } catch {
+      /* vitals must never break the app */
+    }
   }
   try {
     const nav = performance.getEntriesByType('navigation')[0]
     if (nav) send('TTFB', nav.responseStart)
-    new PerformanceObserver(list => {
+    new PerformanceObserver((list) => {
       for (const e of list.getEntries()) send('FCP', e.startTime)
     }).observe({ type: 'paint', buffered: true })
     let lcp = 0
-    new PerformanceObserver(list => {
+    new PerformanceObserver((list) => {
       for (const e of list.getEntries()) lcp = e.startTime
     }).observe({ type: 'largest-contentful-paint', buffered: true })
     let cls = 0
-    new PerformanceObserver(list => {
+    new PerformanceObserver((list) => {
       for (const e of list.getEntries()) if (!e.hadRecentInput) cls += e.value
     }).observe({ type: 'layout-shift', buffered: true })
     addEventListener('visibilitychange', () => {
@@ -31,5 +33,7 @@ export function initVitals() {
         send('CLS', cls)
       }
     })
-  } catch { /* PerformanceObserver unavailable: no vitals */ }
+  } catch {
+    /* PerformanceObserver unavailable: no vitals */
+  }
 }
