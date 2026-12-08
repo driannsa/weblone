@@ -260,6 +260,7 @@ import { ref, reactive, computed, watch, nextTick, onBeforeUnmount } from 'vue'
 import {
   chapterDetail,
   invalidateChapter,
+  prefetchChapter,
   px,
   QUALITY_WIDTH,
   clearPicksCache,
