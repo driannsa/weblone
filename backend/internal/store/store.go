@@ -9,6 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
+	"log"
 	"os"
 	"path/filepath"
 	"strings"
@@ -54,7 +55,12 @@ func newULID() string {
 	return string(out)
 }
 
-type Store struct{ db *sql.DB }
+type Store struct {
+	db *sql.DB
+	// tokenKey is the AES-256 key for OAuth tokens at rest
+	// (tokencrypto.go); nil means tokens are stored plaintext.
+	tokenKey []byte
+}
 
 // DB exposes the handle for the merge engine's canonical-merge
 // transactions, which run multi-table SQL that has no single-row
@@ -70,7 +76,7 @@ var schemaStmts = []string{
 		id TEXT PRIMARY KEY, display_title TEXT NOT NULL,
 		author TEXT, artist TEXT, year INTEGER, status TEXT, kind TEXT,
 		description TEXT, cover_url TEXT,
-		anilist_id INTEGER, mangaupdates_id TEXT, mal_id INTEGER,
+		anilist_id INTEGER, mangaupdates_id TEXT, mal_id INTEGER, -- mangaupdates_id is reserved: no code writes it yet (plan §3.1 item 4); kept so a future MangaUpdates bridge needs no migration
 		created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)`,
 	`CREATE TABLE IF NOT EXISTS series_aliases (
 		series_id TEXT NOT NULL, alias TEXT NOT NULL, alias_norm TEXT NOT NULL,
@@ -132,38 +138,50 @@ func Open(path string) (*Store, error) {
 			return nil, fmt.Errorf("schema: %w", err)
 		}
 	}
-	// Columns added after the first release: CREATE TABLE IF NOT
-	// EXISTS does not retrofit them onto an existing database.
-	var malCol int
-	db.QueryRow(`SELECT COUNT(*) FROM pragma_table_info('series') WHERE name='mal_id'`).Scan(&malCol)
-	if malCol == 0 {
-		if _, err := db.Exec(`ALTER TABLE series ADD COLUMN mal_id INTEGER`); err != nil {
-			return nil, fmt.Errorf("schema migrate mal_id: %w", err)
+	if err := runMigrations(db); err != nil {
+		return nil, err
+	}
+	st := &Store{db: db}
+	key, err := tokenKeyFromEnv()
+	if err != nil {
+		return nil, err
+	}
+	st.tokenKey = key
+	if key != nil {
+		if err := st.encryptTokensInPlace(); err != nil {
+			return nil, fmt.Errorf("encrypting stored tokens: %w", err)
+		}
+	} else {
+		var n int
+		db.QueryRow(`SELECT COUNT(*) FROM oauth_tokens`).Scan(&n)
+		if n > 0 {
+			log.Printf("WARN: %d MAL token row(s) stored unencrypted; set WEEB_TOKEN_ENC_KEY (base64, 32 bytes) to encrypt tokens at rest", n)
 		}
 	}
-	// oauth_tokens started out keyed by provider alone: one linked
-	// MAL account for the whole site. Sync is per-account now (any
-	// visitor may link their own MAL), so rebuild the table keyed
-	// by (provider, account), keeping any existing link.
-	var oauthSQL string
-	db.QueryRow(`SELECT COALESCE(sql,'') FROM sqlite_master WHERE type='table' AND name='oauth_tokens'`).Scan(&oauthSQL)
-	if !strings.Contains(oauthSQL, "PRIMARY KEY (provider, account)") {
-		for _, q := range []string{
-			`CREATE TABLE oauth_tokens_new (
-				provider TEXT NOT NULL, access_token TEXT NOT NULL,
-				refresh_token TEXT, expires_at INTEGER, account TEXT NOT NULL DEFAULT '',
-				PRIMARY KEY (provider, account))`,
-			`INSERT OR REPLACE INTO oauth_tokens_new(provider, access_token, refresh_token, expires_at, account)
-				SELECT provider, access_token, refresh_token, expires_at, COALESCE(account,'') FROM oauth_tokens`,
-			`DROP TABLE oauth_tokens`,
-			`ALTER TABLE oauth_tokens_new RENAME TO oauth_tokens`,
-		} {
-			if _, err := db.Exec(q); err != nil {
-				return nil, fmt.Errorf("schema migrate oauth_tokens: %w", err)
-			}
-		}
-	}
-	return &Store{db: db}, nil
+	return st, nil
+}
+
+// Ping reports whether the database answers (readiness checks).
+func (s *Store) Ping() error { return s.db.Ping() }
+
+// Close closes the database handle (graceful shutdown).
+func (s *Store) Close() error { return s.db.Close() }
+
+// SourceCount reports how many rows the sources table holds;
+// readiness requires the boot seeding to have happened.
+func (s *Store) SourceCount() (int, error) {
+	var n int
+	err := s.db.QueryRow(`SELECT COUNT(*) FROM sources`).Scan(&n)
+	return n, err
+}
+
+// BackupTo writes a consistent snapshot of the database to path
+// using SQLite's online backup semantics (VACUUM INTO is safe
+// under WAL and never copies a half-written page). The target
+// file must not already exist.
+func (s *Store) BackupTo(path string) error {
+	_, err := s.db.Exec(`VACUUM INTO '` + strings.ReplaceAll(path, "'", "''") + `'`)
+	return err
 }
 
 func (s *Store) UpsertSourceRow(id, name, base string, prio int) {
@@ -419,19 +437,42 @@ func (s *Store) SetSeriesAnilist(id string, anilistID int64) {
 // ---------- OAuth tokens (tracker integrations) ----------
 
 func (s *Store) SaveOAuthTokens(provider, access, refresh string, expiresAt int64, account string) {
+	encAccess, err := s.encryptToken(access)
+	if err != nil {
+		log.Printf("SaveOAuthTokens: encrypt access token: %v", err)
+		return
+	}
+	encRefresh, err := s.encryptToken(refresh)
+	if err != nil {
+		log.Printf("SaveOAuthTokens: encrypt refresh token: %v", err)
+		return
+	}
 	s.db.Exec(`INSERT INTO oauth_tokens(provider, access_token, refresh_token, expires_at, account)
 		VALUES(?,?,?,?,?)
 		ON CONFLICT(provider, account) DO UPDATE SET access_token=excluded.access_token,
 			refresh_token=excluded.refresh_token, expires_at=excluded.expires_at,
 			account=excluded.account`,
-		provider, access, refresh, expiresAt, account)
+		provider, encAccess, encRefresh, expiresAt, account)
 }
 
 func (s *Store) GetOAuthTokens(provider, account string) (access, refresh string, expiresAt int64, ok bool) {
 	err := s.db.QueryRow(`SELECT access_token, COALESCE(refresh_token,''), COALESCE(expires_at,0)
 		FROM oauth_tokens WHERE provider=? AND account=?`, provider, account).
 		Scan(&access, &refresh, &expiresAt)
-	return access, refresh, expiresAt, err == nil
+	if err != nil {
+		return "", "", 0, false
+	}
+	access, err = s.decryptToken(access)
+	if err != nil {
+		log.Printf("GetOAuthTokens: %v", err)
+		return "", "", 0, false
+	}
+	refresh, err = s.decryptToken(refresh)
+	if err != nil {
+		log.Printf("GetOAuthTokens: %v", err)
+		return "", "", 0, false
+	}
+	return access, refresh, expiresAt, true
 }
 
 func (s *Store) DeleteOAuthTokens(provider, account string) {
