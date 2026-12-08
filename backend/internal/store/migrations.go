@@ -40,6 +40,7 @@ var migrations = []migration{
 	{3, "perf_indexes", migratePerfIndexes},
 	{4, "variant_health", migrateVariantHealth},
 	{5, "cover_hashes", migrateCoverHashes},
+	{6, "response_cache", migrateResponseCache},
 }
 
 func runMigrations(db *sql.DB) error {
@@ -324,6 +325,19 @@ func migrateVariantHealth(db *sql.DB) error {
 		consecutive_failures INTEGER NOT NULL DEFAULT 0,
 		last_failure_at INTEGER NOT NULL DEFAULT 0,
 		last_success_at INTEGER NOT NULL DEFAULT 0)`)
+	return err
+}
+
+// migrateResponseCache (perf plan P3.1) creates the persistent
+// L2 response cache: JSON payloads of the hot GET endpoints,
+// keyed by the same cache key the in-process L1 uses, so a
+// restart does not cold-start every browse/search page.
+func migrateResponseCache(db *sql.DB) error {
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS response_cache (
+		key TEXT PRIMARY KEY,
+		payload BLOB NOT NULL,
+		expires_at INTEGER NOT NULL,
+		size INTEGER NOT NULL)`)
 	return err
 }
 

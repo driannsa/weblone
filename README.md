@@ -27,6 +27,12 @@ never silently picks a winner:
 
 Design: `docs/MERGE-SOURCE-DESIGN.md`.
 
+**Advanced mode:** source attribution (which source each chapter
+came from, per-series policies, the merge debug surface) is
+hidden by default — the merge is meant to be invisible. Turn it
+on with the "Source attribution" toggle in the sidebar, or for
+one session by appending `?advanced=1` to the site URL.
+
 ## MyAnimeList sync — per-account
 
 Anyone who uses the site can log in with their own MyAnimeList

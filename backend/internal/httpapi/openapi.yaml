@@ -132,18 +132,54 @@ paths:
         '502': { $ref: '#/components/responses/Error' }
   /api/series/{id}:
     get:
-      summary: Series detail with merged chapter list
+      summary: Series detail with a page of the merged chapter list
       parameters:
         - name: id
           in: path
           required: true
           schema: { type: string }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: order
+          in: query
+          schema: { type: string, enum: [asc, desc], default: desc }
       responses:
         '200':
-          description: Series detail
+          description: Series detail (chapters sliced per offset/limit; chapter_total reports the full count)
           content:
             application/json:
               schema: { $ref: '#/components/schemas/SeriesDetail' }
+        '400': { $ref: '#/components/responses/Error' }
+        '404': { $ref: '#/components/responses/Error' }
+        '502': { $ref: '#/components/responses/Error' }
+  /api/series/{id}/chapters:
+    get:
+      summary: One page of a series' merged chapter list
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: { type: string }
+        - name: offset
+          in: query
+          schema: { type: integer, minimum: 0, default: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 500, default: 100 }
+        - name: order
+          in: query
+          schema: { type: string, enum: [asc, desc], default: desc }
+      responses:
+        '200':
+          description: Chapter page ({series_id, total, offset, limit, chapters})
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChapterPage' }
+        '400': { $ref: '#/components/responses/Error' }
         '404': { $ref: '#/components/responses/Error' }
         '502': { $ref: '#/components/responses/Error' }
   /api/chapter/{id}:
@@ -381,6 +417,14 @@ components:
         origin: { type: string, enum: [primary, fill] }
         chosen_variant_id: { type: string }
         variants: { type: array, items: { $ref: '#/components/schemas/Variant' } }
+    ChapterPage:
+      type: object
+      properties:
+        series_id: { type: string }
+        total: { type: integer }
+        offset: { type: integer }
+        limit: { type: integer }
+        chapters: { type: array, items: { $ref: '#/components/schemas/Chapter' } }
     SeriesDetail:
       type: object
       properties:

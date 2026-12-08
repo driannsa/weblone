@@ -4,6 +4,7 @@ import (
 	"database/sql"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 // The oauth_tokens table started out keyed by provider alone.
@@ -57,5 +58,27 @@ func TestOAuthTokensMigration(t *testing.T) {
 	}
 	if _, _, _, ok := st2.GetOAuthTokens("myanimelist", "gotthea"); !ok {
 		t.Fatal("gotthea lost after reopen")
+	}
+}
+
+// Perf plan P3.1: the persistent L2 response cache round-trips,
+// expires, and prunes to its size cap.
+func TestResponseCache(t *testing.T) {
+	st := openTestStore(t)
+	st.ResponseCacheSet("k1", []byte(`{"a":1}`), time.Minute)
+	if data, ok := st.ResponseCacheGet("k1"); !ok || string(data) != `{"a":1}` {
+		t.Fatalf("get = %q, %v", data, ok)
+	}
+	st.ResponseCacheSet("k2", []byte("x"), -time.Second) // already expired
+	if _, ok := st.ResponseCacheGet("k2"); ok {
+		t.Fatal("expired entry served")
+	}
+	st.ResponseCacheSet("big1", make([]byte, 3000), time.Minute)
+	st.ResponseCacheSet("big2", make([]byte, 3000), 2*time.Minute)
+	st.PruneResponseCache(4000)
+	var total int64
+	st.DB().QueryRow(`SELECT COALESCE(SUM(size),0) FROM response_cache`).Scan(&total)
+	if total > 4000 {
+		t.Fatalf("total after prune = %d, want <= 4000", total)
 	}
 }

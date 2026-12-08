@@ -199,10 +199,23 @@ func maxChapter(m map[float64]bool) float64 {
 // ---------- ingest & matching ----------
 
 const (
-	ttlSeriesDetail = 24 * time.Hour
-	ttlCounterpart  = 24 * time.Hour
-	ttlBridge       = 30 * 24 * time.Hour
+	ttlCounterpart = 24 * time.Hour
+	ttlBridge      = 30 * 24 * time.Hour
+	// ttlChapterList bounds how long a synced copy's chapter list
+	// may age before SyncSeriesDetail refreshes it, even when the
+	// (longer) series-detail TTL has not expired (perf plan P3.4).
+	ttlChapterList = 6 * time.Hour
 )
+
+// seriesDetailTTL is the freshness window for a synced series
+// detail: 24h by default, 48h only when WEEB_ADAPTIVE_TTL=1
+// (perf plan P3.4 — adaptive TTL is opt-in, off by default).
+func seriesDetailTTL() time.Duration {
+	if os.Getenv("WEEB_ADAPTIVE_TTL") == "1" {
+		return 48 * time.Hour
+	}
+	return 24 * time.Hour
+}
 
 // ingestSeries records a source series and resolves its canonical series:
 // existing link → alias-exact → bridge → scored candidates → new canonical.
@@ -511,7 +524,18 @@ func (e *Engine) discoverCounterparts(ctx context.Context, canonicalID string, f
 			}
 		}
 	}
-	var attempted []source.Source
+	// Perf plan P2.4: the missing sources are searched
+	// concurrently (independent upstream reads); the ingest of
+	// their hits stays serialized below, in priority order, so
+	// match decisions and DB writes behave exactly as the old
+	// sequential pass did.
+	type searchJob struct {
+		src  source.Source
+		key  string
+		hits []source.Series
+		err  error
+	}
+	var jobs []*searchJob
 	for _, src := range source.ByPriority() {
 		if have[src.ID()] || policies[src.ID()] == "ignore" {
 			continue
@@ -520,13 +544,24 @@ func (e *Engine) discoverCounterparts(ctx context.Context, canonicalID string, f
 		if !force && e.store.Fresh("counterpart", key, ttlCounterpart) {
 			continue
 		}
-		attempted = append(attempted, src)
-		hits, err := src.Search(ctx, row.DisplayTitle)
-		e.store.SetSync("counterpart", key, err)
-		if err != nil {
+		jobs = append(jobs, &searchJob{src: src, key: key})
+	}
+	var g errgroup.Group
+	for _, job := range jobs {
+		g.Go(func() error {
+			job.hits, job.err = job.src.Search(ctx, row.DisplayTitle)
+			return nil // fail-soft: a failed source contributes nothing
+		})
+	}
+	_ = g.Wait()
+	attempted := make([]source.Source, 0, len(jobs))
+	for _, job := range jobs {
+		attempted = append(attempted, job.src)
+		e.store.SetSync("counterpart", job.key, job.err)
+		if job.err != nil {
 			continue
 		}
-		ingestMatching(src, hits)
+		ingestMatching(job.src, job.hits)
 	}
 	// Bridge pass: a source that lists this work under a different
 	// title (classically the romaji title, on a source whose pages
@@ -625,13 +660,17 @@ func (e *Engine) SyncSeriesDetail(ctx context.Context, canonicalID string, force
 	if err != nil {
 		return
 	}
-	if !force && !linked && e.store.Fresh("series", canonicalID, ttlSeriesDetail) {
+	if !force && !linked && e.store.Fresh("series", canonicalID, seriesDetailTTL()) {
 		// A copy that has never synced successfully (e.g. one linked by
 		// counterpart discovery while the detail was still fresh, or one
 		// whose last fetch errored) must not wait out the TTL.
 		pending := false
 		for _, cp := range copies {
-			if !e.store.SyncOK("source_series", cp.ID) {
+			// A copy that never synced, or whose chapter list is
+			// older than ttlChapterList, refreshes even inside the
+			// series-detail TTL (perf plan P3.4).
+			if !e.store.SyncOK("source_series", cp.ID) ||
+				!e.store.Fresh("source_series", cp.ID, ttlChapterList) {
 				pending = true
 				break
 			}

@@ -78,6 +78,25 @@ restore time here after each rehearsal: _not yet rehearsed
 against a production snapshot (no backup destination credentials
 configured yet)._
 
+## Service objectives and monitoring (§4.3)
+
+Informal SLOs for the single production instance:
+
+- **Availability:** 99.5% monthly on `/readyz` (external uptime
+  check every minute; alert on 3 consecutive failures).
+- **Latency:** p95 < 1 s for `/api/series/{id}` and
+  `/api/chapter/{id}`; p95 < 1.5 s for cold `/api/search`.
+  Evidence lives in the Prometheus histograms at `/metrics`
+  (token-gated, `WEEB_METRICS_TOKEN`): `weeb_request_duration_seconds{route}`,
+  `weeb_upstream_duration_seconds{source}`, `weeb_db_duration_seconds{op}`,
+  `weeb_imgproxy_resize_seconds`.
+- **Errors:** alert on burn rate (5xx share > 2% over an hour),
+  not on individual errors — upstream flakes are fail-soft by
+  design and self-heal.
+- Error tracking is logs + metrics (structured logs carry
+  `request_id`); Sentry is a documented deferral — see
+  `docs/PERFORMANCE.md`.
+
 ## Deploys and rollback
 
 - Releases are git tags (`vX.Y.Z`, see `CHANGELOG.md`). CI builds

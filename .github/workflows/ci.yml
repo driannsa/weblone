@@ -25,6 +25,11 @@ jobs:
       - name: Verify modules
         working-directory: backend
         run: go mod verify
+      # Perf plan P6.3: benchmark harness, warn-only for the
+      # first month — regressions are reported, not gated.
+      - name: Benchmarks (warn-only)
+        continue-on-error: true
+        run: GO=go sh scripts/perf.sh
       - name: Vulnerability scan
         working-directory: backend
         run: |
@@ -48,7 +53,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Build image
-        run: docker build -t weebclone:ci .
+        run: docker build -t weebclone:ci --build-arg VERSION=ci --build-arg COMMIT=${{ github.sha }} .
       - name: Smoke check-config inside image
         run: docker run --rm --entrypoint /weeb-go weebclone:ci --check-config
       - name: Smoke --version inside image

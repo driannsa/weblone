@@ -93,6 +93,24 @@ type seriesDetailOut struct {
 	MalID       int64              `json:"mal_id,omitempty"`
 	Sources     []seriesSourceInfo `json:"sources"`
 	Chapters    []chapterOut       `json:"chapters"`
+	// Chapter pagination (perf plan P5.1): Chapters is one page
+	// of the full list; the totals describe the whole list, and
+	// FirstChapterID always names the oldest chapter so clients
+	// can offer "start reading" without fetching every page.
+	ChapterTotal   int    `json:"chapter_total"`
+	ChapterOffset  int    `json:"chapter_offset"`
+	ChapterLimit   int    `json:"chapter_limit"`
+	FirstChapterID string `json:"first_chapter_id,omitempty"`
+}
+
+// chapterPageOut is the /api/series/{id}/chapters response
+// (perf plan P5.1).
+type chapterPageOut struct {
+	SeriesID string       `json:"series_id"`
+	Total    int          `json:"total"`
+	Offset   int          `json:"offset"`
+	Limit    int          `json:"limit"`
+	Chapters []chapterOut `json:"chapters"`
 }
 
 type chapterReadOut struct {
@@ -456,10 +474,64 @@ func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailO
 	if out.Aliases == nil {
 		out.Aliases = []string{}
 	}
+	out.ChapterTotal = len(out.Chapters)
+	out.ChapterOffset = 0
+	out.ChapterLimit = len(out.Chapters)
+	if len(out.Chapters) > 0 {
+		// The list is newest-first; the oldest chapter is last.
+		out.FirstChapterID = out.Chapters[len(out.Chapters)-1].ID
+	}
 	if out.Sources == nil {
 		out.Sources = []seriesSourceInfo{}
 	}
 	return out, nil
+}
+
+// svcSeriesDetailPaged returns the series detail with the
+// chapter list sliced to one page (perf plan P5.1). order is
+// "desc" (newest first — the canonical list order) or "asc"
+// (oldest first). offset/limit are pre-validated by the handler
+// (limit in [1,500]).
+func (s *Server) svcSeriesDetailPaged(ctx context.Context, id string, offset, limit int, order string) (*seriesDetailOut, error) {
+	full, err := s.svcSeriesDetail(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	chs := full.Chapters
+	if order == "asc" {
+		rev := make([]chapterOut, len(chs))
+		for i, c := range chs {
+			rev[len(chs)-1-i] = c
+		}
+		chs = rev
+	}
+	total := len(chs)
+	if offset > total {
+		offset = total
+	}
+	end := offset + limit
+	if end > total {
+		end = total
+	}
+	full.Chapters = append([]chapterOut{}, chs[offset:end]...)
+	full.ChapterTotal = total
+	full.ChapterOffset = offset
+	full.ChapterLimit = limit
+	return full, nil
+}
+
+// svcSeriesChapters serves one page of a series' chapter list
+// without the detail payload (perf plan P5.1).
+func (s *Server) svcSeriesChapters(ctx context.Context, id string, offset, limit int, order string) (*chapterPageOut, error) {
+	d, err := s.svcSeriesDetailPaged(ctx, id, offset, limit, order)
+	if err != nil {
+		return nil, err
+	}
+	return &chapterPageOut{
+		SeriesID: d.ID, Total: d.ChapterTotal,
+		Offset: d.ChapterOffset, Limit: d.ChapterLimit,
+		Chapters: d.Chapters,
+	}, nil
 }
 
 // ---------- chapter reading ----------

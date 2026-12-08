@@ -14,7 +14,14 @@ WORKDIR /build
 COPY backend/go.mod backend/go.sum ./
 RUN go mod download
 COPY backend/ ./
-RUN CGO_ENABLED=0 go build -trimpath -o /weeb-go .
+# Release metadata (§4.1): CI passes the tag version + commit;
+# local builds stay "dev".
+ARG VERSION=dev
+ARG COMMIT=
+ARG BUILD_DATE=
+RUN CGO_ENABLED=0 go build -trimpath \
+    -ldflags "-X main.version=${VERSION} -X main.commit=${COMMIT} -X main.buildDate=${BUILD_DATE}" \
+    -o /weeb-go .
 
 # Stage 3: minimal runtime
 FROM gcr.io/distroless/static-debian12

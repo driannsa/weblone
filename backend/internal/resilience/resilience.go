@@ -34,6 +34,7 @@ type Transport struct {
 
 	mu    sync.Mutex
 	hosts map[string]*hostState
+	etags etagCache // conditional-GET cache (perf plan P3.3)
 	Sleep func(time.Duration) // injectable for tests
 	Now   func() time.Time    // injectable for tests
 }
@@ -180,6 +181,14 @@ func BreakerOpen(host string) bool {
 }
 
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
+	// Conditional GET (perf plan P3.3): revalidate against the
+	// cached ETag for this URL when the caller did not set one.
+	if req.Method == http.MethodGet && req.Header.Get("If-None-Match") == "" {
+		if e := t.etags.get(req.URL.String()); e != nil {
+			req = req.Clone(req.Context())
+			req.Header.Set("If-None-Match", e.etag)
+		}
+	}
 	host := req.URL.Host
 	start := time.Now()
 	defer func() { observeUpstream(host, time.Since(start)) }()
@@ -219,6 +228,9 @@ func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 			resp.Body.Close()
 			t.sleep(wait)
 			continue
+		}
+		if req.Method == http.MethodGet {
+			return t.conditional(req, resp)
 		}
 		return resp, nil
 	}

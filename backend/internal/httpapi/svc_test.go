@@ -110,3 +110,50 @@ func TestSvcSearchDetailChapterFlow(t *testing.T) {
 		t.Fatal("unknown series detail returned no error")
 	}
 }
+
+// Perf plan P5.1: server-side chapter pagination — the detail
+// endpoint slices by offset/limit in both orders and reports
+// the full total; the chapters endpoint returns the same page
+// without the detail payload.
+func TestSeriesChapterPagination(t *testing.T) {
+	srv := svcTestServer(t)
+	ctx := context.Background()
+	items, err := srv.svcSearch(ctx, "Svc Series", false)
+	if err != nil || len(items) != 1 {
+		t.Fatalf("search = %+v, %v", items, err)
+	}
+	cid := items[0].ID
+
+	page, err := srv.svcSeriesDetailPaged(ctx, cid, 0, 1, "desc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if page.ChapterTotal != 2 || len(page.Chapters) != 1 {
+		t.Fatalf("page = total %d, chapters %d", page.ChapterTotal, len(page.Chapters))
+	}
+	if page.FirstChapterID == "" || page.FirstChapterID == page.Chapters[0].ID {
+		t.Fatalf("first_chapter_id = %q, page head = %q", page.FirstChapterID, page.Chapters[0].ID)
+	}
+
+	asc, err := srv.svcSeriesDetailPaged(ctx, cid, 0, 1, "asc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if asc.Chapters[0].ID != page.FirstChapterID {
+		t.Fatalf("asc head = %q, want oldest %q", asc.Chapters[0].ID, page.FirstChapterID)
+	}
+
+	cp, err := srv.svcSeriesChapters(ctx, cid, 1, 1, "desc")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cp.Total != 2 || cp.Offset != 1 || len(cp.Chapters) != 1 || cp.Chapters[0].ID != page.FirstChapterID {
+		t.Fatalf("chapters page = %+v", cp)
+	}
+
+	// An offset past the end is an empty page, not an error.
+	past, err := srv.svcSeriesChapters(ctx, cid, 99, 10, "desc")
+	if err != nil || len(past.Chapters) != 0 || past.Total != 2 {
+		t.Fatalf("past-end page = %+v, %v", past, err)
+	}
+}
