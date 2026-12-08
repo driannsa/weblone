@@ -152,6 +152,33 @@ func retryAfter(resp *http.Response, fallback time.Duration) time.Duration {
 	return fallback
 }
 
+// shared is the transport the running server was built with, so
+// other packages can ask about breaker state (silent-merge plan
+// C1) without threading the instance through every call.
+var shared *Transport
+
+// New builds a Transport over base and registers it as the
+// shared instance for BreakerOpen queries.
+func New(base http.RoundTripper) *Transport {
+	t := &Transport{Base: base}
+	shared = t
+	return t
+}
+
+// BreakerOpen reports whether the circuit for host is currently
+// open on the shared transport. No shared transport (tests,
+// tools) means "not open" — fail-open by design.
+func BreakerOpen(host string) bool {
+	t := shared
+	if t == nil {
+		return false
+	}
+	t.mu.Lock()
+	defer t.mu.Unlock()
+	st := t.hosts[host]
+	return st != nil && t.now().Before(st.openUntil)
+}
+
 func (t *Transport) RoundTrip(req *http.Request) (*http.Response, error) {
 	host := req.URL.Host
 	start := time.Now()
