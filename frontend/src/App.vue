@@ -31,42 +31,7 @@
             ><span>chapters read</span>
           </div>
         </div>
-        <div class="acctrow">
-          <template v-if="mal && mal.linked">
-            <img
-              v-if="mal.picture"
-              class="acctava"
-              :src="px(mal.picture, 96)"
-              alt=""
-              width="28"
-              height="28"
-              loading="lazy"
-            />
-            <span v-else class="acctava acctava-init" aria-hidden="true">{{
-              (mal.account || 'M').charAt(0).toUpperCase()
-            }}</span>
-            <span class="acctname">{{ mal.account }}</span>
-            <button class="acctbtn" type="button" :disabled="syncing" @click="logoutMal">Logout</button>
-            <button class="acctbtn" type="button" :disabled="syncing" @click="runSync">
-              {{ syncing ? 'Syncing…' : 'Sync' }}
-            </button>
-          </template>
-          <a v-else-if="mal && mal.configured" class="acctbtn" href="/api/mal/login">Connect MAL</a>
-          <span v-else-if="mal" class="acctdim">MAL not configured</span>
-          <button class="accttheme" type="button" @click="toggleTheme" :aria-label="themeLabel" :title="themeLabel">
-            <span aria-hidden="true">{{ isDark ? '☾' : '☀' }}</span>
-          </button>
-        </div>
-        <p v-if="syncStep" class="acctnote" role="status" aria-live="polite">{{ syncStep }}</p>
-        <p v-else-if="syncParts.length" class="acctnote" role="status" aria-live="polite">
-          <b>{{ syncParts[0] }}</b
-          ><span v-if="syncParts.length > 1"> · {{ syncParts.slice(1).join(' · ') }}</span>
-        </p>
-        <p v-if="syncErr" class="accterr">{{ syncErr }}</p>
-        <div v-if="oauthNote" class="acctnote acctalert">
-          <span>{{ oauthNote }}</span>
-          <button class="acctbtn" type="button" @click="oauthNote = ''">Dismiss</button>
-        </div>
+        <AccountRow />
       </div>
     </aside>
 
@@ -81,6 +46,12 @@
           </div>
         </div>
       </header>
+
+      <div class="mobileacct">
+        <div class="wrap">
+          <AccountRow />
+        </div>
+      </div>
 
       <div class="content-search">
         <div class="wrap">
@@ -171,11 +142,11 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store, toggleTheme, effectiveTheme } from './store.js'
-import { px, quickSearch, malStatus, malLogout } from './api.js'
-import { syncMal, reportParts, errorText } from './mal.js'
+import { px, quickSearch } from './api.js'
+import AccountRow from './components/AccountRow.vue'
 import { timeQuotes, wildcards } from './quotes.js'
 
 const route = useRoute()
@@ -346,75 +317,6 @@ watch(
   },
   { immediate: true },
 )
-
-// ---------- MAL account (rail row) ----------
-//
-// The account row lives in the rail: avatar, name, logout,
-// sync, theme. Sync itself is mal.js, unchanged — this is only
-// its new home. The OAuth callback redirects to
-// /library?mal=connected|error; App.vue is mounted on every
-// route, so the outcome is handled here and the params are
-// stripped so a refresh or back-navigation can't retrigger it.
-const mal = ref(null)
-const syncing = ref(false)
-const syncStep = ref('')
-const syncParts = ref([])
-const syncErr = ref('')
-const oauthNote = ref('')
-
-async function refreshMalStatus() {
-  try {
-    mal.value = await malStatus()
-  } catch {
-    mal.value = null
-  }
-}
-
-async function logoutMal() {
-  try {
-    await malLogout()
-  } catch {
-    /* session may already be gone */
-  }
-  syncParts.value = []
-  syncErr.value = ''
-  await refreshMalStatus()
-}
-
-async function runSync() {
-  if (syncing.value) return
-  syncing.value = true
-  syncStep.value = ''
-  syncParts.value = []
-  syncErr.value = ''
-  try {
-    const r = await syncMal((t) => {
-      syncStep.value = t
-    })
-    syncParts.value = reportParts(r)
-    syncErr.value = errorText(r)
-  } catch (e) {
-    syncErr.value = `Sync failed: ${e.message}`
-  } finally {
-    syncing.value = false
-    syncStep.value = ''
-  }
-}
-
-onMounted(async () => {
-  await refreshMalStatus()
-  const q = route.query
-  if (q.mal !== 'connected' && q.mal !== 'error') return
-  const rest = { ...q }
-  delete rest.mal
-  delete rest.reason
-  router.replace({ path: route.path, query: rest })
-  if (q.mal === 'error') {
-    oauthNote.value = `MyAnimeList connect failed: ${q.reason || 'unknown error'}`
-  } else if (mal.value?.linked) {
-    runSync()
-  }
-})
 
 function onSearch() {
   closeSuggest()

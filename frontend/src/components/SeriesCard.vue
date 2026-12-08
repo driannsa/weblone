@@ -12,12 +12,29 @@
         >
           <span class="cov"
             ><span class="covz"
-              ><img :src="px(s.cover, 360)" alt="" width="180" height="258" loading="lazy" decoding="async" /></span
-          ></span>
+              ><img
+                v-if="s.cover && !coverFailed"
+                :src="px(s.cover, 360)"
+                alt=""
+                width="180"
+                height="258"
+                loading="lazy"
+                decoding="async"
+                @error="coverFailed = true"
+              /><span v-else class="plate" role="img" :aria-label="s.title"
+                ><span class="plateframe"
+                  ><span class="platelabel">No cover</span><span class="platetitle">{{ s.title }}</span></span
+                ></span
+              ></span
+            ></span
+          >
         </RouterLink>
+        <slot name="overlay-tl" />
         <slot name="overlay-tr" />
         <slot name="overlay-bl" />
-        <slot name="overlay-br" />
+        <span v-if="progress != null" class="pbar" aria-hidden="true"
+          ><i :style="{ width: `${Math.min(1, Math.max(0, progress)) * 100}%` }"></i
+        ></span>
       </span>
       <RouterLink
         class="txtlink"
@@ -49,8 +66,22 @@
     >
       <span class="cov"
         ><span class="covz"
-          ><img :src="px(s.cover, 360)" alt="" width="180" height="258" loading="lazy" decoding="async" /></span
-      ></span>
+          ><img
+            v-if="s.cover && !coverFailed"
+            :src="px(s.cover, 360)"
+            alt=""
+            width="180"
+            height="258"
+            loading="lazy"
+            decoding="async"
+            @error="coverFailed = true"
+          /><span v-else class="plate" role="img" :aria-label="s.title"
+            ><span class="plateframe"
+              ><span class="platelabel">No cover</span><span class="platetitle">{{ s.title }}</span></span
+            ></span
+          ></span
+        ></span
+      >
       <span class="t">{{ s.title }}</span>
       <span class="m">
         <template v-if="s.kind"
@@ -66,7 +97,7 @@
 </template>
 
 <script setup>
-import { computed, useSlots } from 'vue'
+import { computed, ref, useSlots, watch } from 'vue'
 import { px, prefetchSeries, prefetchChapter } from '../api.js'
 
 // The one card (card-unification): Home, Browse and Library all
@@ -74,19 +105,32 @@ import { px, prefetchSeries, prefetchChapter } from '../api.js'
 // tags can never drift apart again. Default rendering is the
 // plain linked card, unchanged. A consumer that needs controls
 // on the cover (the Library: a remove button, a resume chip, a
-// progress pill) passes the overlay-tr / overlay-bl / overlay-br
+// progress pill) passes the overlay-tl / overlay-tr / overlay-bl
 // slots; the cover then gets its own link so the controls stay
 // real, separate elements instead of nesting inside the card
 // link. meta2 renders one extra meta line under the tags;
-// unset, nothing renders.
+// unset, nothing renders. progress (0..1) draws the read
+// fraction as a hairline bar at the cover's bottom edge;
+// unset, no bar. A cover that is missing or fails to load is
+// replaced by the paper plate (M1): the series title set in
+// serif on the paper surface, framed by a hairline.
 const props = defineProps({
   s: { type: Object, required: true },
   to: { type: String, default: '' },
   meta2: { type: String, default: '' },
+  progress: { type: Number, default: null },
 })
 
 const slots = useSlots()
-const hasOverlays = computed(() => !!(slots['overlay-tr'] || slots['overlay-bl'] || slots['overlay-br']))
+const hasOverlays = computed(() => !!(slots['overlay-tl'] || slots['overlay-tr'] || slots['overlay-bl']))
+
+const coverFailed = ref(false)
+watch(
+  () => props.s.cover,
+  () => {
+    coverFailed.value = false
+  },
+)
 
 // Warm the target's metadata once the pointer shows intent (90ms dwell),
 // immediately on keyboard focus or tap. Click then renders from cache.
@@ -156,13 +200,14 @@ function disarm() {
   background: color-mix(in srgb, var(--fg) 84%, var(--bg));
 }
 /* The Library's progress pill: an ink block with tabular
-   numerals. The round shape is a deliberate, owner-ordered
-   exception to the square-corners rule (docs/DESIGN-RULES.md
-   records it) — it applies to the pill only. */
+   numerals, top-right of the cover (A3). The round shape is a
+   deliberate, owner-ordered exception to the square-corners
+   rule (docs/DESIGN-RULES.md records it) — it applies to the
+   pill only. */
 :slotted(.ppill) {
   position: absolute;
+  top: 4px;
   right: 4px;
-  bottom: 4px;
   font-size: 0.72rem;
   font-weight: 500;
   font-variant-numeric: tabular-nums;
@@ -175,7 +220,7 @@ function disarm() {
 :slotted(.premove) {
   position: absolute;
   top: 4px;
-  right: 4px;
+  left: 4px;
   width: 22px;
   height: 22px;
   padding: 0;
@@ -200,5 +245,59 @@ function disarm() {
   :slotted(.premove) {
     opacity: 0.85;
   }
+}
+
+/* Progress hairline (A3): a 3px translucent-paper track at the
+   cover's bottom edge, the read fraction filled in solid
+   paper. Rendered only when a consumer passes progress. */
+.pbar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 3px;
+  background: rgba(249, 248, 246, 0.35);
+}
+.pbar i {
+  display: block;
+  height: 100%;
+  background: #f9f8f6;
+}
+
+/* Paper plate (M1) for a missing or failed cover: the paper
+   surface, an inset hairline frame, the series title in serif
+   and a NO COVER micro-label. Theme tokens carry it, so the
+   plate inverts with the theme like the page does. */
+.plate {
+  position: absolute;
+  inset: 0;
+  display: block;
+  background: var(--bg);
+}
+.plateframe {
+  position: absolute;
+  inset: 8px;
+  border: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.75rem;
+  text-align: center;
+}
+.platelabel {
+  font-size: 0.6rem;
+  font-weight: 500;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.platetitle {
+  font-family: Georgia, 'Times New Roman', Times, serif;
+  font-size: 0.95rem;
+  line-height: 1.3;
+  letter-spacing: -0.01em;
+  color: var(--fg);
 }
 </style>

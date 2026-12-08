@@ -503,6 +503,7 @@ components:
       properties:
         total: { type: integer }
         latestLabel: { type: string }
+        cover: { type: string }
         nextAfter: { $ref: '#/components/schemas/AvailabilityNext' }
         chapters: { type: array, items: { $ref: '#/components/schemas/AvailabilityChapter' } }
     ChapterPage:

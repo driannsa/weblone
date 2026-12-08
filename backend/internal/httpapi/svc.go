@@ -639,6 +639,7 @@ type availabilityNextOut struct {
 type availabilityOut struct {
 	Total       int                      `json:"total"`
 	LatestLabel string                   `json:"latestLabel"`
+	Cover       string                   `json:"cover"`
 	NextAfter   *availabilityNextOut     `json:"nextAfter,omitempty"`
 	Chapters    []availabilityChapterOut `json:"chapters"`
 }
@@ -666,6 +667,13 @@ func (s *Server) svcLibraryAvailability(ids []string, after map[string]string) m
 		}
 		policies := s.store.GetSeriesPolicy(canonicalID)
 		entry := &availabilityOut{Chapters: []availabilityChapterOut{}}
+		// The catalog's current cover rides along: library
+		// entries saved at import time can hold a stale (or
+		// empty) URL, and the client refreshes its stored
+		// cover from this field.
+		if row, err := s.store.GetSeries(canonicalID); err == nil {
+			entry.Cover = row.CoverURL
+		}
 		for _, ch := range chapters {
 			visible := false
 			for _, v := range ch.Variants {
