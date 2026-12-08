@@ -3,7 +3,7 @@ package mal
 import (
 	"fmt"
 	json "github.com/goccy/go-json"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"time"
@@ -128,7 +128,7 @@ func (c *Client) handleCallback(w http.ResponseWriter, r *http.Request) {
 		// Log the exact MAL error body server-side (plan §0.2):
 		// the redirect reason stays generic so internals do not
 		// leak into a URL the browser history keeps.
-		log.Printf("mal callback: token exchange failed: %v", err)
+		slog.Warn("mal callback: token exchange failed", "err", err)
 		fail("MyAnimeList rejected the login, try again")
 		return
 	}

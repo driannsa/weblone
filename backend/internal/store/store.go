@@ -9,7 +9,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"fmt"
-	"log"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"strings"
@@ -164,7 +164,7 @@ func Open(path string) (*Store, error) {
 		var n int
 		db.QueryRow(`SELECT COUNT(*) FROM oauth_tokens`).Scan(&n)
 		if n > 0 {
-			log.Printf("WARN: %d MAL token row(s) stored unencrypted; set WEEB_TOKEN_ENC_KEY (base64, 32 bytes) to encrypt tokens at rest", n)
+			slog.Warn("MAL tokens stored unencrypted; set WEEB_TOKEN_ENC_KEY (base64, 32 bytes) to encrypt tokens at rest", "rows", n)
 		}
 	}
 	return st, nil
@@ -493,12 +493,12 @@ func (s *Store) SetSeriesAnilist(id string, anilistID int64) {
 func (s *Store) SaveOAuthTokens(provider, access, refresh string, expiresAt int64, account string) {
 	encAccess, err := s.encryptToken(access)
 	if err != nil {
-		log.Printf("SaveOAuthTokens: encrypt access token: %v", err)
+		slog.Error("SaveOAuthTokens: encrypt access token", "err", err)
 		return
 	}
 	encRefresh, err := s.encryptToken(refresh)
 	if err != nil {
-		log.Printf("SaveOAuthTokens: encrypt refresh token: %v", err)
+		slog.Error("SaveOAuthTokens: encrypt refresh token", "err", err)
 		return
 	}
 	s.db.Exec(`INSERT INTO oauth_tokens(provider, access_token, refresh_token, expires_at, account)
@@ -518,12 +518,12 @@ func (s *Store) GetOAuthTokens(provider, account string) (access, refresh string
 	}
 	access, err = s.decryptToken(access)
 	if err != nil {
-		log.Printf("GetOAuthTokens: %v", err)
+		slog.Error("GetOAuthTokens", "err", err)
 		return "", "", 0, false
 	}
 	refresh, err = s.decryptToken(refresh)
 	if err != nil {
-		log.Printf("GetOAuthTokens: %v", err)
+		slog.Error("GetOAuthTokens", "err", err)
 		return "", "", 0, false
 	}
 	return access, refresh, expiresAt, true

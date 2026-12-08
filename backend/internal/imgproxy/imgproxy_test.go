@@ -150,3 +150,39 @@ func TestLearnHostsOnlyHTTPS(t *testing.T) {
 		t.Error("garbage URL learned")
 	}
 }
+
+// Silent-merge C3: a 5xx from upstream is retried once after a
+// short wait and the retry's success is served; a 4xx is not
+// retried.
+func TestFetchRetryOn5xx(t *testing.T) {
+	var calls int
+	p := testProxy(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		if calls == 1 {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
+		w.Write(pngBytes(t, 8, 8))
+	}))
+	// testProxy's rewrite transport rewrites every host to the
+	// test server; cdn.example.test is pre-allowlisted there.
+	body, _, err := p.fetchAndResize("https://cdn.example.test/pic.png", 4)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(body) == 0 || calls != 2 {
+		t.Fatalf("body %d bytes after %d calls, want retry success", len(body), calls)
+	}
+
+	calls = 0
+	p2 := testProxy(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		calls++
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	if _, _, err := p2.fetchAndResize("https://cdn.example.test/gone.png", 4); err == nil {
+		t.Fatal("404 fetch returned no error")
+	}
+	if calls != 1 {
+		t.Fatalf("4xx fetched %d times, want exactly 1 (no retry)", calls)
+	}
+}
