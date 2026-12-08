@@ -17,6 +17,7 @@
         </RouterLink>
         <slot name="overlay-tr" />
         <slot name="overlay-bl" />
+        <slot name="overlay-br" />
       </span>
       <RouterLink
         class="txtlink"
@@ -72,12 +73,12 @@ import { px, prefetchSeries, prefetchChapter } from '../api.js'
 // render through this component so the cover, title, meta and
 // tags can never drift apart again. Default rendering is the
 // plain linked card, unchanged. A consumer that needs controls
-// on the cover (the Library: a remove button, a resume chip)
-// passes the overlay-tr / overlay-bl slots; the cover then gets
-// its own link so the controls stay real, separate elements
-// instead of nesting inside the card link. meta2 renders one
-// extra meta line under the tags (the Library's progress
-// caption); unset, nothing renders.
+// on the cover (the Library: a remove button, a resume chip, a
+// progress pill) passes the overlay-tr / overlay-bl / overlay-br
+// slots; the cover then gets its own link so the controls stay
+// real, separate elements instead of nesting inside the card
+// link. meta2 renders one extra meta line under the tags;
+// unset, nothing renders.
 const props = defineProps({
   s: { type: Object, required: true },
   to: { type: String, default: '' },
@@ -85,7 +86,7 @@ const props = defineProps({
 })
 
 const slots = useSlots()
-const hasOverlays = computed(() => !!(slots['overlay-tr'] || slots['overlay-bl']))
+const hasOverlays = computed(() => !!(slots['overlay-tr'] || slots['overlay-bl'] || slots['overlay-br']))
 
 // Warm the target's metadata once the pointer shows intent (90ms dwell),
 // immediately on keyboard focus or tap. Click then renders from cache.
@@ -153,6 +154,23 @@ function disarm() {
 }
 :slotted(.presume:hover) {
   background: color-mix(in srgb, var(--fg) 84%, var(--bg));
+}
+/* The Library's progress pill: an ink block with tabular
+   numerals. The round shape is a deliberate, owner-ordered
+   exception to the square-corners rule (docs/DESIGN-RULES.md
+   records it) — it applies to the pill only. */
+:slotted(.ppill) {
+  position: absolute;
+  right: 4px;
+  bottom: 4px;
+  font-size: 0.72rem;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.3;
+  color: var(--bg);
+  background: var(--fg);
+  padding: 0.28em 0.75em;
+  border-radius: 999px;
 }
 :slotted(.premove) {
   position: absolute;

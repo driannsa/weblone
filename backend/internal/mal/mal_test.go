@@ -25,6 +25,8 @@ type mockMAL struct {
 	patchForms    []url.Values
 	patchAuth     []string
 	listCalls     int
+	listFields    string
+	meCalls       int
 	failFirstList bool
 }
 
@@ -44,14 +46,20 @@ func (m *mockMAL) handler() http.Handler {
 		})
 	})
 	mux.HandleFunc("/v2/users/@me", func(w http.ResponseWriter, r *http.Request) {
+		m.meCalls++
 		name := m.meName
 		if name == "" {
 			name = "rooks"
 		}
-		io.WriteString(w, `{"id":7,"name":"`+name+`"}`)
+		io.WriteString(w, `{"id":7,"name":"`+name+`","picture":"https://cdn.myanimelist.net/images/useravatars/7.jpg"}`)
 	})
 	mux.HandleFunc("/v2/users/@me/mangalist", func(w http.ResponseWriter, r *http.Request) {
 		m.listCalls++
+		// Paging "next" URLs are built by this mock without the
+		// fields param; keep the first page's value.
+		if f := r.URL.Query().Get("fields"); f != "" {
+			m.listFields = f
+		}
 		if m.failFirstList && m.listCalls == 1 {
 			w.WriteHeader(http.StatusUnauthorized)
 			io.WriteString(w, `{"error":"invalid_token"}`)
@@ -62,7 +70,7 @@ func (m *mockMAL) handler() http.Handler {
 			return
 		}
 		next := "http://" + r.Host + "/v2/users/@me/mangalist?page=2"
-		io.WriteString(w, `{"data":[{"node":{"id":1,"title":"A","num_chapters":0,"alternative_titles":{"en":"A EN","ja":"A JP","synonyms":["A Syn"]}},"list_status":{"status":"reading","num_chapters_read":5}}],"paging":{"next":"`+next+`"}}`)
+		io.WriteString(w, `{"data":[{"node":{"id":1,"title":"A","num_chapters":0,"main_picture":{"medium":"https://cdn.myanimelist.net/images/manga/1-med.jpg","large":"https://cdn.myanimelist.net/images/manga/1-large.jpg"},"alternative_titles":{"en":"A EN","ja":"A JP","synonyms":["A Syn"]}},"list_status":{"status":"reading","num_chapters_read":5}}],"paging":{"next":"`+next+`"}}`)
 	})
 	mux.HandleFunc("/v2/manga/9/my_list_status", func(w http.ResponseWriter, r *http.Request) {
 		r.ParseForm()
@@ -171,6 +179,16 @@ func TestListPagingAndRefreshOn401(t *testing.T) {
 	at := entries[0].Node.AlternativeTitles
 	if at.En != "A EN" || at.Ja != "A JP" || len(at.Synonyms) != 1 || at.Synonyms[0] != "A Syn" {
 		t.Fatalf("alternative_titles not parsed: %+v", at)
+	}
+	// main_picture is requested (cover fallback for series our
+	// sources don't carry) and parsed in both sizes.
+	if !strings.Contains(m.listFields, "main_picture") {
+		t.Fatalf("mangalist fields = %q, want main_picture included", m.listFields)
+	}
+	mp := entries[0].Node.MainPicture
+	if mp.Medium != "https://cdn.myanimelist.net/images/manga/1-med.jpg" ||
+		mp.Large != "https://cdn.myanimelist.net/images/manga/1-large.jpg" {
+		t.Fatalf("main_picture not parsed: %+v", mp)
 	}
 	grants := 0
 	for _, f := range m.tokenForms {
@@ -420,5 +438,40 @@ func TestRandStringCharsetIsMALAccepted(t *testing.T) {
 				t.Fatalf("randString produced %q in %q", ch, v)
 			}
 		}
+	}
+}
+
+// The rail's account row needs the MAL avatar: /status carries
+// the @me picture for a linked account, fetched once and then
+// served from the per-account cache.
+func TestStatusCarriesProfilePicture(t *testing.T) {
+	c, m, _ := newTestClient(t)
+	mux := http.NewServeMux()
+	c.Register(mux)
+	c.store.SaveOAuthTokens(provider, "acc-1", "ref-1",
+		time.Now().Unix()+86400, "rooks")
+
+	get := func() map[string]any {
+		rec := httptest.NewRecorder()
+		mux.ServeHTTP(rec, sessionReq(c, "rooks", "GET", "http://app.example/api/mal/status", nil))
+		if rec.Code != 200 {
+			t.Fatalf("status: %d", rec.Code)
+		}
+		var out map[string]any
+		if err := json.Unmarshal(rec.Body.Bytes(), &out); err != nil {
+			t.Fatal(err)
+		}
+		return out
+	}
+	out := get()
+	if out["linked"] != true || out["account"] != "rooks" {
+		t.Fatalf("status = %v, want linked rooks", out)
+	}
+	if out["picture"] != "https://cdn.myanimelist.net/images/useravatars/7.jpg" {
+		t.Fatalf("status picture = %v, want the @me picture", out["picture"])
+	}
+	get()
+	if m.meCalls != 1 {
+		t.Fatalf("@me calls = %d, want 1 (profile cached per account)", m.meCalls)
 	}
 }

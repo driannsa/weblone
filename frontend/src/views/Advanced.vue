@@ -6,10 +6,19 @@
       default UI never mentions any of it.
     </p>
 
+    <section class="block">
+      <h2>Source attribution</h2>
+      <p>
+        Whether the rest of the UI names the sources chapters come from — Sources sections, per-source badges and the
+        reader's chapter-source switcher. This toggle is the only place it can be changed; the default is off.
+      </p>
+      <button class="btn btn-ghost" type="button" :aria-pressed="store.advanced" @click="store.advanced = !store.advanced">
+        Source attribution {{ store.advanced ? 'on' : 'off' }}
+      </button>
+    </section>
+
     <p v-if="loading" class="status" role="status">Loading…</p>
-    <p v-else-if="forbidden" class="status" role="status">
-      Sign in with MyAnimeList (Library) to view merge internals.
-    </p>
+    <p v-else-if="forbidden" class="status" role="status">Sign in with MyAnimeList to view merge internals.</p>
     <p v-else-if="error" class="error" role="alert">Could not load the overview.</p>
 
     <template v-else-if="ov">
@@ -49,6 +58,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { advancedOverview, runDiscoveryNow } from '../api.js'
+import { store } from '../store.js'
 
 const ov = ref(null)
 const loading = ref(true)

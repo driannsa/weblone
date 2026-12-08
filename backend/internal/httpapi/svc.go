@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net/http"
 	neturl "net/url"
+	"regexp"
 	"strconv"
 	"strings"
 	"sync"
@@ -362,6 +363,73 @@ func (s *Server) svcBrowse(ctx context.Context, f source.BrowseFilter) ([]browse
 
 // ---------- series detail ----------
 
+// ---------- description choice ----------
+
+// readOnlineRe matches the "Read X online …" lead-in scrapers
+// put in meta descriptions.
+var readOnlineRe = regexp.MustCompile(`(?i)^read\b.*\bonline\b`)
+
+// isBoilerplateDesc reports whether a description is scraper
+// boilerplate or a stub rather than a synopsis: a "Read … online
+// for free" style line, or a fragment under ~60 chars with no
+// sentence in it. Empty counts as boilerplate (missing), so the
+// caller fills it from an alternate when one exists.
+func isBoilerplateDesc(s string) bool {
+	t := strings.TrimSpace(s)
+	if t == "" {
+		return true
+	}
+	if strings.Contains(strings.ToLower(t), "online for free") {
+		return true
+	}
+	if readOnlineRe.MatchString(t) {
+		return true
+	}
+	return len(t) < 60 && !strings.ContainsAny(t, ".!?")
+}
+
+var (
+	brTagRe        = regexp.MustCompile(`(?i)<br\s*/?>`)
+	anyTagRe       = regexp.MustCompile(`<[^>]+>`)
+	sourceCreditRe = regexp.MustCompile(`(?i)\s*\(source:[^)]*\)\s*$`)
+)
+
+// cleanSynopsis normalizes a filled-in synopsis (AniList-style
+// text especially): <br> becomes a newline, remaining HTML tags
+// are stripped, entities are unescaped, and a trailing
+// "(Source: …)" credit is trimmed.
+func cleanSynopsis(s string) string {
+	s = brTagRe.ReplaceAllString(s, "\n")
+	s = anyTagRe.ReplaceAllString(s, "")
+	s = textutil.Un(s)
+	s = sourceCreditRe.ReplaceAllString(s, "")
+	return strings.TrimSpace(s)
+}
+
+// pickDescription returns the primary description when it is a
+// real synopsis. When it is boilerplate or missing, the longest
+// real synopsis among the alternates wins (cleaned); when no
+// source has a real one, the result is empty — the detail page
+// hides an empty description rather than showing boilerplate.
+func pickDescription(primary string, alternates []string) string {
+	if !isBoilerplateDesc(primary) {
+		return primary
+	}
+	best := ""
+	for _, alt := range alternates {
+		if isBoilerplateDesc(alt) {
+			continue
+		}
+		if len(alt) > len(best) {
+			best = alt
+		}
+	}
+	if best == "" {
+		return ""
+	}
+	return cleanSynopsis(best)
+}
+
 func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailOut, error) {
 	canonicalID := s.resolveCanonicalID(id)
 	if canonicalID == "" {
@@ -417,9 +485,22 @@ func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailO
 		}
 	}
 
+	// The canonical description comes from the preferred copy,
+	// and some sources fill it with SEO boilerplate ("Read One
+	// Piece Manga online for free") instead of a synopsis. When
+	// the primary text is boilerplate, fill from the best real
+	// synopsis among the other copies (see pickDescription).
+	var altDescs []string
+	for _, cp := range copies {
+		if policies[cp.SourceID] == "ignore" {
+			continue // an ignored source contributes nothing, text included
+		}
+		altDescs = append(altDescs, cp.Description)
+	}
+
 	out := &seriesDetailOut{
 		ID: row.ID, Title: row.DisplayTitle, Cover: row.CoverURL,
-		Description: row.Description, Author: row.Author, Tags: tags,
+		Description: pickDescription(row.Description, altDescs), Author: row.Author, Tags: tags,
 		Aliases:   s.store.AliasesOf(canonicalID),
 		AnilistID: row.AnilistID.Int64, MalID: row.MalID.Int64,
 		Sources: srcInfos,

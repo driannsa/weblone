@@ -45,7 +45,7 @@ func (c *Client) Register(mux *http.ServeMux) {
 func (c *Client) Gate(next http.HandlerFunc) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		if !c.unlocked(r) {
-			writeErr(w, http.StatusForbidden, "login required: log in with MyAnimeList in the Library")
+			writeErr(w, http.StatusForbidden, "login required: log in with MyAnimeList")
 			return
 		}
 		next(w, r)
@@ -59,6 +59,13 @@ func (c *Client) handleStatus(w http.ResponseWriter, r *http.Request) {
 		out["account"] = acc
 		if _, ok := c.load(acc); ok {
 			out["linked"] = true
+			// The rail's account row shows the MAL avatar next to
+			// the name; the picture comes from @me, cached per
+			// account (see profileFor). Empty when the fetch
+			// failed — the row falls back to the username alone.
+			if p := c.profileFor(r.Context(), acc); p.picture != "" {
+				out["picture"] = p.picture
+			}
 		}
 	}
 	writeJSON(w, out)

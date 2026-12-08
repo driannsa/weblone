@@ -61,6 +61,16 @@ type Client struct {
 
 	mu       sync.Mutex
 	pendings map[string]*pendingAuth
+	// profiles caches each linked account's MAL profile (name +
+	// picture) after the first successful @me fetch, so /status
+	// can show the avatar without an upstream call per request.
+	// Failures are not cached; the next status call retries.
+	profiles map[string]malProfile
+}
+
+type malProfile struct {
+	name    string
+	picture string
 }
 
 type pendingAuth struct {
@@ -228,6 +238,7 @@ type ListEntry struct {
 		NumChapters int    `json:"num_chapters"`
 		MainPicture struct {
 			Medium string `json:"medium"`
+			Large  string `json:"large"`
 		} `json:"main_picture"`
 		AlternativeTitles struct {
 			En       string   `json:"en"`
@@ -244,7 +255,7 @@ type ListEntry struct {
 // listAll fetches the viewer's whole manga list, following paging.
 func (c *Client) listAll(ctx context.Context, account string) ([]ListEntry, error) {
 	var out []ListEntry
-	next := apiBase + "/users/@me/mangalist?fields=list_status,num_chapters,alternative_titles&limit=1000&nsfw=true"
+	next := apiBase + "/users/@me/mangalist?fields=list_status,num_chapters,alternative_titles,main_picture&limit=1000&nsfw=true"
 	for page := 0; next != "" && page < 10; page++ {
 		status, body, err := c.doAPI(ctx, account, "GET", next, nil)
 		if err != nil {
@@ -557,28 +568,65 @@ func (c *Client) clearSessionCookie(w http.ResponseWriter) {
 // login for the wrong account can be refused without touching the
 // owner's stored link.
 func (c *Client) fetchAccountName(ctx context.Context, access string) (string, error) {
+	name, _, err := c.fetchProfile(ctx, access)
+	return name, err
+}
+
+// fetchProfile reads the @me profile (name + picture) for an
+// access token.
+func (c *Client) fetchProfile(ctx context.Context, access string) (string, string, error) {
 	req, err := http.NewRequestWithContext(ctx, "GET", apiBase+"/users/@me", nil)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	req.Header.Set("Authorization", "Bearer "+access)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	defer resp.Body.Close()
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 1<<20))
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if resp.StatusCode != 200 {
-		return "", fmt.Errorf("mal @me failed (%s)", resp.Status)
+		return "", "", fmt.Errorf("mal @me failed (%s)", resp.Status)
 	}
 	var me struct {
-		Name string `json:"name"`
+		Name    string `json:"name"`
+		Picture string `json:"picture"`
 	}
 	if err := json.Unmarshal(body, &me); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return me.Name, nil
+	return me.Name, me.Picture, nil
+}
+
+// profileFor returns the account's MAL profile, fetching @me with
+// the stored token on first use and serving the in-memory cache
+// after that. Any failure yields the zero profile (callers fall
+// back to the username alone) and is retried on the next call.
+func (c *Client) profileFor(ctx context.Context, account string) malProfile {
+	c.mu.Lock()
+	p, ok := c.profiles[account]
+	c.mu.Unlock()
+	if ok {
+		return p
+	}
+	tok, err := c.accessToken(ctx, account)
+	if err != nil {
+		return malProfile{}
+	}
+	name, picture, err := c.fetchProfile(ctx, tok)
+	if err != nil {
+		return malProfile{}
+	}
+	p = malProfile{name: name, picture: picture}
+	c.mu.Lock()
+	if c.profiles == nil {
+		c.profiles = map[string]malProfile{}
+	}
+	c.profiles[account] = p
+	c.mu.Unlock()
+	return p
 }
