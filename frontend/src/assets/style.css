@@ -675,3 +675,38 @@ html, body { overflow-x: clip; }
   transition: grid-template-rows .38s cubic-bezier(.22, .61, .36, 1), visibility 0s 0s; }
 .filters-inner { overflow: hidden; min-height: 0; }
 @media (prefers-reduced-motion: reduce) { .filters-collapse { transition: none; } }
+
+/* A11y (§2.1): a visible focus ring everywhere, both themes. */
+:focus-visible {
+  outline: 2px solid var(--accent, #b33);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* Reader page scrubber (§2.6). */
+.scrub { flex: 1 1 8rem; max-width: 16rem; accent-color: var(--accent, #b33); }
+.strip-scrub { display: block; margin: 0.25rem auto 0.75rem; width: min(32rem, 90%); }
+
+/* Keyboard help overlay (§2.6). */
+.help-overlay {
+  position: fixed; inset: 0; z-index: 60;
+  background: rgba(0,0,0,0.55);
+  display: flex; align-items: center; justify-content: center;
+}
+.help-card {
+  background: var(--panel, #16161a); color: inherit;
+  border: 1px solid var(--line, #333); border-radius: 10px;
+  padding: 1.25rem 1.5rem; max-width: 26rem; width: calc(100% - 2rem);
+}
+.help-card ul { margin: 0.75rem 0 1rem; padding-left: 1.1rem; line-height: 1.9; }
+.help-card kbd {
+  border: 1px solid var(--line, #444); border-bottom-width: 2px;
+  border-radius: 4px; padding: 0 0.35rem; font-family: inherit;
+}
+
+/* StateBlock (§2.2). */
+.stateblock { text-align: center; padding: 2.5rem 1rem; }
+.stateblock .sb-title { font-weight: 600; font-size: 1.05rem; }
+.stateblock .sb-msg { opacity: 0.75; margin-top: 0.35rem; }
+.stateblock.error .sb-title { color: var(--accent, #b33); }
+.stateblock .btn { margin-top: 0.9rem; }

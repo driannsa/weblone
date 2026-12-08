@@ -1,5 +1,5 @@
 <template>
-  <div v-if="error" class="error" role="alert">Could not load. Check your connection and try again.</div>
+  <StateBlock v-if="error" kind="error" title="Could not load" message="Check your connection and try again." />
   <template v-else-if="s">
     <RouterLink class="back" to="/">&larr; All manga</RouterLink>
     <div class="shead">
@@ -147,6 +147,7 @@ import { ref, computed, watch } from 'vue'
 import { seriesDetail, invalidateSeries, prefetchChapter, px, similar, clearPicksCache, setSourcePolicy, seriesDebug, resyncSeries } from '../api.js'
 import { store, toggleBookmark, advancedMode } from '../store.js'
 import SeriesCard from '../components/SeriesCard.vue'
+import StateBlock from '../components/StateBlock.vue'
 
 const props = defineProps({ id: { type: String, required: true } })
 

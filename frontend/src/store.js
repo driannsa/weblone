@@ -23,6 +23,7 @@ export const store = reactive({
   browsePerPage: load('wc_bpp', 24), // results per page on browse
   theme: load('wc_theme', null),     // null = follow system, 'light'|'dark' = override
   advanced: load('wc_advanced', false), // silent-merge D2: show source attribution
+  rtl: load('wc_rtl', false),        // reader direction: right-to-left (manga)
   advancedSession: false,            // ?advanced=1 session override (not persisted)
 })
 
@@ -37,6 +38,7 @@ watch(() => store.chapPerPage, v => save('wc_cpp', v))
 watch(() => store.browsePerPage, v => save('wc_bpp', v))
 watch(() => store.theme, v => save('wc_theme', v))
 watch(() => store.advanced, v => save('wc_advanced', v))
+watch(() => store.rtl, v => save('wc_rtl', v))
 
 // advancedMode is the single gate for every source-attribution
 // surface (Sources section, variant switcher, badges, Matches
