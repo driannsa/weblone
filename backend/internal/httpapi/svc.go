@@ -1,0 +1,574 @@
+package httpapi
+
+// Service layer: assembles API responses from the metadata DB with
+// lazy sync (docs/MERGE-SOURCE-DESIGN.md §6.4, §10). Existing
+// response shapes are preserved; merge data arrives as additive
+// fields. The functions are Server methods: the store, merge engine
+// and WeebCentral adapter arrive by injection, not globals.
+
+import (
+	"context"
+	"fmt"
+	"strconv"
+	"strings"
+
+	"weebclone/internal/source"
+	"weebclone/internal/sources/weebcentral"
+	"weebclone/internal/store"
+	"weebclone/internal/textutil"
+)
+
+type listItem struct {
+	ID           string   `json:"id"`
+	Slug         string   `json:"slug,omitempty"`
+	Title        string   `json:"title"`
+	Cover        string   `json:"cover"`
+	Sources      []string `json:"sources,omitempty"`
+	MatchedAlias string   `json:"matched_alias,omitempty"`
+}
+
+type browseItemOut struct {
+	ID      string   `json:"id"`
+	Title   string   `json:"title"`
+	Cover   string   `json:"cover"`
+	Kind    string   `json:"kind"`
+	Year    string   `json:"year"`
+	Status  string   `json:"status"`
+	Author  string   `json:"author,omitempty"`
+	Tags    []string `json:"tags"`
+	Sources []string `json:"sources,omitempty"`
+}
+
+type updateOut struct {
+	SeriesID    string `json:"series_id"`
+	SeriesSlug  string `json:"series_slug"`
+	SeriesTitle string `json:"series_title"`
+	Cover       string `json:"cover"`
+	ChapterID   string `json:"chapter_id"`
+	Source      string `json:"source,omitempty"`
+}
+
+type variantOut struct {
+	ID         string `json:"id"`
+	Source     string `json:"source"`
+	SourceName string `json:"source_name"`
+	Label      string `json:"label"`
+	PageCount  int    `json:"page_count"`
+}
+
+type chapterOut struct {
+	ID              string       `json:"id"`
+	Label           string       `json:"label"`
+	Number          *float64     `json:"number,omitempty"`
+	Origin          string       `json:"origin"` // primary | fill
+	ChosenVariantID string       `json:"chosen_variant_id"`
+	Variants        []variantOut `json:"variants"`
+}
+
+type seriesSourceInfo struct {
+	Source         string `json:"source"`
+	Name           string `json:"name"`
+	SourceSeriesID string `json:"source_series_id"`
+	ChapterCount   int    `json:"chapter_count"`
+	Policy         string `json:"policy"` // prefer | fill | ignore
+}
+
+type seriesDetailOut struct {
+	ID          string             `json:"id"`
+	Slug        string             `json:"slug"`
+	Title       string             `json:"title"`
+	Cover       string             `json:"cover"`
+	Description string             `json:"description"`
+	Author      string             `json:"author"`
+	Tags        []string           `json:"tags"`
+	Aliases     []string           `json:"aliases"`
+	AnilistID   int64              `json:"anilist_id,omitempty"`
+	MalID       int64              `json:"mal_id,omitempty"`
+	Sources     []seriesSourceInfo `json:"sources"`
+	Chapters    []chapterOut       `json:"chapters"`
+}
+
+type chapterReadOut struct {
+	ID        string       `json:"id"` // variant id actually being read
+	ChapterID string       `json:"chapter_id"`
+	Pages     []string     `json:"pages"`
+	SeriesID  string       `json:"series_id,omitempty"`
+	PrevID    string       `json:"prev_id,omitempty"`
+	NextID    string       `json:"next_id,omitempty"`
+	Label     string       `json:"label,omitempty"`
+	Variants  []variantOut `json:"variants,omitempty"`
+}
+
+// ---------- helpers ----------
+
+func (s *Server) sourceIDsOf(canonicalID string) []string {
+	copies, err := s.store.ListSourceSeriesForCanonical(canonicalID)
+	if err != nil {
+		return nil
+	}
+	seen := map[string]bool{}
+	var out []string
+	for _, c := range copies {
+		if !seen[c.SourceID] {
+			seen[c.SourceID] = true
+			out = append(out, c.SourceID)
+		}
+	}
+	return out
+}
+
+func (s *Server) listItemOf(row *store.SeriesRow) listItem {
+	return listItem{
+		ID: row.ID, Title: row.DisplayTitle, Cover: row.CoverURL,
+		Sources: s.sourceIDsOf(row.ID),
+	}
+}
+
+// resolveCanonicalID accepts a canonical id or any source-native series id.
+func (s *Server) resolveCanonicalID(id string) string {
+	if _, err := s.store.GetSeries(id); err == nil {
+		return id
+	}
+	for _, src := range source.ByPriority() {
+		if row, err := s.store.GetSourceSeriesByNative(src.ID(), id); err == nil && row.SeriesID != "" {
+			return row.SeriesID
+		}
+	}
+	return ""
+}
+
+// ---------- list endpoints ----------
+
+func (s *Server) svcHot(ctx context.Context, sort string) ([]listItem, error) {
+	src := source.Get("weebcentral")
+	ls, ok := src.(source.ListSource)
+	if !ok {
+		return nil, fmt.Errorf("weebcentral has no lists")
+	}
+	items, err := ls.Hot(ctx, sort)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]listItem, 0, len(items))
+	for _, it := range items {
+		cid, err := s.engine.IngestSeries(ctx, it)
+		if err != nil {
+			out = append(out, listItem{ID: it.SourceSeriesID, Title: it.Title, Cover: it.CoverURL})
+			continue
+		}
+		if row, err := s.store.GetSeries(cid); err == nil {
+			out = append(out, s.listItemOf(row))
+		}
+	}
+	return out, nil
+}
+
+func (s *Server) svcLatest(ctx context.Context, page int) ([]updateOut, error) {
+	src := source.Get("weebcentral")
+	ls, ok := src.(source.ListSource)
+	if !ok {
+		return nil, fmt.Errorf("weebcentral has no lists")
+	}
+	ups, err := ls.Latest(ctx, page)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]updateOut, 0, len(ups))
+	for _, u := range ups {
+		cid, err := s.engine.IngestSeries(ctx, u.Series)
+		title, cover := u.Series.Title, u.Series.CoverURL
+		if err == nil {
+			if row, err := s.store.GetSeries(cid); err == nil {
+				title, cover = row.DisplayTitle, row.CoverURL
+			}
+		} else {
+			cid = u.Series.SourceSeriesID
+		}
+		out = append(out, updateOut{
+			SeriesID: cid, SeriesTitle: title, Cover: cover,
+			ChapterID: u.Chapter.SourceChapterID, Source: u.Series.SourceID,
+		})
+	}
+	return out, nil
+}
+
+// ---------- search ----------
+
+func (s *Server) svcSearch(ctx context.Context, q string) ([]listItem, error) {
+	rows, err := s.store.SearchSeries(q)
+	if err != nil {
+		return nil, err
+	}
+	if len(rows) == 0 {
+		// Grow the index: live-search every source, ingest, search again.
+		for _, src := range source.ByPriority() {
+			hits, err := src.Search(ctx, q)
+			if err != nil {
+				continue
+			}
+			for _, h := range hits {
+				s.engine.IngestSeries(ctx, h)
+			}
+		}
+		rows, err = s.store.SearchSeries(q)
+		if err != nil {
+			return nil, err
+		}
+	}
+	nq := textutil.NormalizeTitle(q)
+	out := make([]listItem, 0, len(rows))
+	for _, row := range rows {
+		li := s.listItemOf(row)
+		if !strings.Contains(textutil.NormalizeTitle(row.DisplayTitle), nq) {
+			for _, a := range s.store.AliasesOf(row.ID) {
+				if strings.Contains(textutil.NormalizeTitle(a), nq) && textutil.NormalizeTitle(a) != textutil.NormalizeTitle(row.DisplayTitle) {
+					li.MatchedAlias = a
+					break
+				}
+			}
+		}
+		out = append(out, li)
+	}
+	return out, nil
+}
+
+// ---------- browse (WeebCentral-driven filters, merged identity) ----------
+
+func (s *Server) svcBrowse(ctx context.Context, f source.BrowseFilter) ([]browseItemOut, error) {
+	src := source.Get("weebcentral")
+	bs, ok := src.(source.BrowseSource)
+	if !ok {
+		return nil, fmt.Errorf("weebcentral has no browse")
+	}
+	items, err := bs.Browse(ctx, f)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]browseItemOut, 0, len(items))
+	for _, it := range items {
+		o := browseItemOut{
+			Title: it.Title, Cover: it.CoverURL, Kind: it.Kind,
+			Status: it.Status, Author: it.Author, Tags: it.Tags,
+		}
+		if it.Year != 0 {
+			o.Year = strconv.Itoa(it.Year)
+		}
+		cid, err := s.engine.IngestSeries(ctx, it)
+		if err != nil {
+			o.ID = it.SourceSeriesID
+			out = append(out, o)
+			continue
+		}
+		o.ID = cid
+		if row, err := s.store.GetSeries(cid); err == nil {
+			if row.DisplayTitle != "" {
+				o.Title = row.DisplayTitle
+			}
+			if row.CoverURL != "" {
+				o.Cover = row.CoverURL
+			}
+			if row.Kind != "" {
+				o.Kind = row.Kind
+			}
+			if row.Status != "" {
+				o.Status = row.Status
+			}
+			if row.Author != "" {
+				o.Author = row.Author
+			}
+			if row.Year != 0 {
+				o.Year = strconv.Itoa(row.Year)
+			}
+		}
+		o.Sources = s.sourceIDsOf(cid)
+		out = append(out, o)
+	}
+	return out, nil
+}
+
+// ---------- series detail ----------
+
+func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailOut, error) {
+	canonicalID := s.resolveCanonicalID(id)
+	if canonicalID == "" {
+		return nil, weebcentral.ErrNotFound
+	}
+	s.engine.SyncSeriesDetail(ctx, canonicalID, false)
+
+	row, err := s.store.GetSeries(canonicalID)
+	if err != nil {
+		return nil, weebcentral.ErrNotFound
+	}
+	copies, _ := s.store.ListSourceSeriesForCanonical(canonicalID)
+	policies := s.store.GetSeriesPolicy(canonicalID)
+	chapters, _ := s.store.GetChapters(canonicalID)
+
+	// per-source chapter counts from variants
+	counts := map[string]int{}
+	for _, ch := range chapters {
+		seenSrc := map[string]bool{}
+		for _, v := range ch.Variants {
+			if !seenSrc[v.SourceID] {
+				seenSrc[v.SourceID] = true
+				counts[v.SourceID]++
+			}
+		}
+	}
+	var srcInfos []seriesSourceInfo
+	for _, cp := range copies {
+		name := cp.SourceID
+		if s := source.Get(cp.SourceID); s != nil {
+			name = s.Name()
+		}
+		mode := policies[cp.SourceID]
+		if mode == "" {
+			mode = "fill"
+		}
+		srcInfos = append(srcInfos, seriesSourceInfo{
+			Source: cp.SourceID, Name: name, SourceSeriesID: cp.SourceSeriesID,
+			ChapterCount: counts[cp.SourceID], Policy: mode,
+		})
+	}
+
+	pref := s.engine.PreferredCopy(canonicalID, copies, policies)
+	prefSource := ""
+	if pref != nil {
+		prefSource = pref.SourceID
+	}
+
+	var tags []string
+	if pref != nil {
+		if prow, err := s.store.GetSourceSeries(pref.ID); err == nil {
+			tags = prow.Tags
+		}
+	}
+
+	out := &seriesDetailOut{
+		ID: row.ID, Title: row.DisplayTitle, Cover: row.CoverURL,
+		Description: row.Description, Author: row.Author, Tags: tags,
+		Aliases:   s.store.AliasesOf(canonicalID),
+		AnilistID: row.AnilistID.Int64, MalID: row.MalID.Int64,
+		Sources: srcInfos,
+	}
+	for _, ch := range chapters {
+		co := chapterOut{ID: ch.ID, Origin: "fill"}
+		chosen := s.engine.ChooseVariant(ch, policies)
+		hasPref := false
+		visible := 0
+		for _, v := range ch.Variants {
+			if policies[v.SourceID] == "ignore" {
+				continue // §9.2: an ignored source is invisible for this series
+			}
+			visible++
+			name := v.SourceID
+			if s := source.Get(v.SourceID); s != nil {
+				name = s.Name()
+			}
+			co.Variants = append(co.Variants, variantOut{
+				ID: v.ID, Source: v.SourceID, SourceName: name,
+				Label: v.Label, PageCount: v.PageCount,
+			})
+			if v.SourceID == prefSource {
+				hasPref = true
+			}
+		}
+		if visible == 0 {
+			continue // chapter exists only in ignored sources: hidden
+		}
+		if hasPref {
+			co.Origin = "primary"
+		}
+		if chosen != nil {
+			co.ChosenVariantID = chosen.ID
+			co.Label = chosen.Label
+		}
+		if co.Label == "" && ch.Number.Valid {
+			co.Label = "Chapter " + strconv.FormatFloat(ch.Number.Float64, 'f', -1, 64)
+		}
+		if ch.Number.Valid {
+			n := ch.Number.Float64
+			co.Number = &n
+		}
+		out.Chapters = append(out.Chapters, co)
+	}
+	if out.Chapters == nil {
+		out.Chapters = []chapterOut{}
+	}
+	if out.Tags == nil {
+		out.Tags = []string{}
+	}
+	if out.Aliases == nil {
+		out.Aliases = []string{}
+	}
+	if out.Sources == nil {
+		out.Sources = []seriesSourceInfo{}
+	}
+	return out, nil
+}
+
+// ---------- chapter reading ----------
+
+// readChapterVariants reads a chapter trying its variants in
+// preference order (see orderedVariants) and returns the first read
+// that succeeds. A variant whose source cannot serve pages right now
+// must not wall off the whole chapter when another source has it. If every
+// variant fails, the first error wins, so a single-source chapter
+// still surfaces its own source's explanation.
+func (s *Server) readChapterVariants(ctx context.Context, ch *store.ChapterRow) (*chapterReadOut, error) {
+	policies := s.store.GetSeriesPolicy(ch.SeriesID)
+	var firstErr error
+	for _, v := range s.engine.OrderedVariants(ch, policies) {
+		out, err := s.readVariant(ctx, v)
+		if err == nil {
+			return out, nil
+		}
+		if firstErr == nil {
+			firstErr = err
+		}
+	}
+	if firstErr != nil {
+		return nil, firstErr
+	}
+	return nil, fmt.Errorf("no readable variant")
+}
+
+func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, error) {
+	// 1) variant id
+	if v, err := s.store.GetVariant(id); err == nil {
+		out, err := s.readVariant(ctx, v)
+		if err == nil {
+			return out, nil
+		}
+		// The requested variant can't serve pages; fall back to the
+		// chapter's other variants before giving up.
+		if ch, cerr := s.store.GetChapter(v.ChapterID); cerr == nil && len(ch.Variants) > 1 {
+			if out2, err2 := s.readChapterVariants(ctx, ch); err2 == nil {
+				return out2, nil
+			}
+		}
+		return nil, err
+	}
+	// 2) canonical chapter id -> variants in preference order
+	if ch, err := s.store.GetChapter(id); err == nil && len(ch.Variants) > 0 {
+		return s.readChapterVariants(ctx, ch)
+	}
+	// 3) source-native chapter id known as a variant
+	for _, src := range source.ByPriority() {
+		if v, err := s.store.GetVariantByNative(src.ID(), id); err == nil {
+			out, err := s.readVariant(ctx, v)
+			if err == nil {
+				return out, nil
+			}
+			if ch, cerr := s.store.GetChapter(v.ChapterID); cerr == nil && len(ch.Variants) > 1 {
+				if out2, err2 := s.readChapterVariants(ctx, ch); err2 == nil {
+					return out2, nil
+				}
+			}
+			return nil, err
+		}
+	}
+	// 4) legacy fallback: WeebCentral native id, series not yet synced.
+	//    Preserves the exact pre-merge behavior (incl. prev/next semantics).
+	ch, err := s.wc.ChapterPages(id)
+	if err != nil {
+		return nil, err
+	}
+	return &chapterReadOut{
+		ID: ch.ID, Pages: ch.Pages, SeriesID: ch.SeriesID,
+		PrevID: ch.PrevID, NextID: ch.NextID, Label: ch.Label,
+	}, nil
+}
+
+func (s *Server) readVariant(ctx context.Context, v *store.VariantRow) (*chapterReadOut, error) {
+	src := source.Get(v.SourceID)
+	if src == nil {
+		return nil, fmt.Errorf("unknown source %s", v.SourceID)
+	}
+	pages, err := src.Pages(ctx, v.SourceChapterID)
+	if err != nil {
+		return nil, err
+	}
+	if v.PageCount == 0 && len(pages) > 0 {
+		s.store.SetVariantPageCount(v.ID, len(pages))
+	}
+	ch, err := s.store.GetChapter(v.ChapterID)
+	if err != nil {
+		return &chapterReadOut{ID: v.ID, ChapterID: v.ChapterID, Pages: pages, Label: v.Label}, nil
+	}
+	out := &chapterReadOut{
+		ID: v.ID, ChapterID: ch.ID, Pages: pages, SeriesID: ch.SeriesID, Label: v.Label,
+	}
+	// neighbors in reading order by sort_key (list order is newest-first):
+	// prev = greatest sort_key below current, next = smallest above.
+	all, err := s.store.GetChapters(ch.SeriesID)
+	if err == nil {
+		policies := s.store.GetSeriesPolicy(ch.SeriesID)
+		var prevCh, nextCh *store.ChapterRow
+		for _, c := range all {
+			if c.ID == ch.ID {
+				continue
+			}
+			if c.SortKey < ch.SortKey && (prevCh == nil || c.SortKey > prevCh.SortKey) {
+				cc := c
+				prevCh = cc
+			}
+			if c.SortKey > ch.SortKey && (nextCh == nil || c.SortKey < nextCh.SortKey) {
+				cc := c
+				nextCh = cc
+			}
+		}
+		if prevCh != nil {
+			if nv := s.engine.ChooseVariant(prevCh, policies); nv != nil {
+				out.PrevID = nv.ID
+			}
+		}
+		if nextCh != nil {
+			if nv := s.engine.ChooseVariant(nextCh, policies); nv != nil {
+				out.NextID = nv.ID
+			}
+		}
+		for _, vv := range ch.Variants {
+			name := vv.SourceID
+			if s := source.Get(vv.SourceID); s != nil {
+				name = s.Name()
+			}
+			out.Variants = append(out.Variants, variantOut{
+				ID: vv.ID, Source: vv.SourceID, SourceName: name,
+				Label: vv.Label, PageCount: vv.PageCount,
+			})
+		}
+	}
+	if out.Label == "" && ch.Number.Valid {
+		out.Label = "Chapter " + strconv.FormatFloat(ch.Number.Float64, 'f', -1, 64)
+	}
+	return out, nil
+}
+
+// candidateSide renders one side of a match candidate for the review UI.
+func (s *Server) candidateSide(r *store.SourceSeriesRow) map[string]any {
+	if r == nil {
+		return map[string]any{}
+	}
+	name := r.SourceID
+	if s := source.Get(r.SourceID); s != nil {
+		name = s.Name()
+	}
+	out := map[string]any{
+		"row_id":           r.ID,
+		"source":           r.SourceID,
+		"source_name":      name,
+		"source_series_id": r.SourceSeriesID,
+		"title":            r.Title,
+		"author":           r.Author,
+		"year":             r.Year,
+		"cover":            r.CoverURL,
+		"canonical_id":     r.SeriesID,
+	}
+	if r.SeriesID != "" {
+		if cs, err := s.store.GetSeries(r.SeriesID); err == nil {
+			out["canonical_title"] = cs.DisplayTitle
+			out["aliases"] = s.store.AliasesOf(r.SeriesID)
+		}
+	}
+	return out
+}

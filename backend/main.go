@@ -1,0 +1,140 @@
+// Package main: weebclone — Go backend that merges manga sources
+// (WeebCentral as the base, fillers behind it) into one catalog and
+// serves it as JSON, plus an image proxy so clients never touch
+// upstream CDNs directly.
+//
+// Layout (modular monolith, 2026-11-04): this file is wiring only.
+// The pieces live in internal/ — source (the adapter contract),
+// sources/* (the adapters), store (SQLite), merge (the merge
+// engine), imgproxy, httpapi (routes + service layer), textutil
+// (shared primitives).
+package main
+
+import (
+	"crypto/tls"
+	"crypto/x509"
+	"log"
+	"net"
+	"net/http"
+	"os"
+	"strings"
+	"time"
+
+	"weebclone/internal/httpapi"
+	"weebclone/internal/mal"
+	"weebclone/internal/sources/mangadot"
+	"weebclone/internal/sources/mangapill"
+	"weebclone/internal/sources/weebcentral"
+)
+
+var httpClient *http.Client
+
+// newHTTPClient builds the shared client: system cert pool plus the
+// sandbox egress CA when present (the sandbox intercepts TLS; the CA
+// is looked up via SSL_CERT_FILE, then the sandbox's known paths).
+func newHTTPClient() *http.Client {
+	pool, err := x509.SystemCertPool()
+	if err != nil {
+		pool = x509.NewCertPool()
+	}
+	for _, p := range []string{
+		os.Getenv("SSL_CERT_FILE"),
+		"/run/hatch/egress-tls/hatch-egress-ca.pem",
+		"/run/hatch/egress-tls/ca-bundle.pem",
+	} {
+		if p == "" {
+			continue
+		}
+		if pem, err := os.ReadFile(p); err == nil && pool.AppendCertsFromPEM(pem) {
+			break
+		}
+	}
+	tr := &http.Transport{
+		Proxy: http.ProxyFromEnvironment,
+		DialContext: (&net.Dialer{
+			Timeout:   15 * time.Second,
+			KeepAlive: 30 * time.Second,
+		}).DialContext,
+		TLSClientConfig:       &tls.Config{RootCAs: pool},
+		TLSHandshakeTimeout:   15 * time.Second,
+		MaxIdleConns:          64,
+		MaxIdleConnsPerHost:   16,
+		IdleConnTimeout:       90 * time.Second,
+		ResponseHeaderTimeout: 20 * time.Second,
+	}
+	return &http.Client{Transport: tr, Timeout: 45 * time.Second}
+}
+
+func main() {
+	httpClient = newHTTPClient()
+	initImgProxy()
+
+	// metadata store (docs/MERGE-SOURCE-DESIGN.md §6)
+	dbPath := os.Getenv("WEEB_DB_PATH")
+	if dbPath == "" {
+		dbPath = "weeb.db"
+	}
+	st, err := openStore(dbPath)
+	if err != nil {
+		log.Fatalf("open store: %v", err)
+	}
+	store = st
+	// WEEB_DISABLE_SOURCES=mangapill,mangadot turns sources off without
+	// a rebuild (ops kill-switch; also handy in tests).
+	disabledSrc := map[string]bool{}
+	for _, s := range strings.Split(os.Getenv("WEEB_DISABLE_SOURCES"), ",") {
+		if s = strings.TrimSpace(s); s != "" {
+			disabledSrc[s] = true
+		}
+	}
+	var wc *weebcentral.Source
+	if !disabledSrc["weebcentral"] {
+		wc = weebcentral.New(httpClient, learnImgHosts)
+		registerSource(wc)
+	}
+	if !disabledSrc["mangapill"] {
+		registerSource(mangapill.Source{})
+	}
+	if !disabledSrc["mangadot"] {
+		registerSource(mangadot.Source{})
+	}
+	for _, s := range allSources() {
+		base := ""
+		switch s.ID() {
+		case "weebcentral":
+			base = "https://weebcentral.com"
+		case "mangapill":
+			base = "https://mangapill.com"
+		case "mangadot":
+			base = "https://mangadot.net"
+		}
+		store.UpsertSourceRow(s.ID(), s.Name(), base, s.Priority())
+	}
+	// Drop data belonging to sources that no longer exist (removed
+	// from the code): their chapters would otherwise linger in lists
+	// and navigation with nothing able to serve them. Env-disabled
+	// sources are kept — disabling is temporary, removal is not.
+	keep := make([]string, 0, len(allSources())+len(disabledSrc))
+	for _, s := range allSources() {
+		keep = append(keep, s.ID())
+	}
+	for id := range disabledSrc {
+		keep = append(keep, id)
+	}
+	if pruned, err := store.PruneUnregisteredSources(keep); err != nil {
+		log.Printf("prune unregistered sources: %v", err)
+	} else if len(pruned) > 0 {
+		log.Printf("pruned unregistered-source data: %v", pruned)
+	}
+	log.Printf("weebclone store at %s, sources: %d", dbPath, len(allSources()))
+
+	eng := engine()
+	srv := httpapi.New(store, eng, wc, imgHandler, mal.New(st, httpClient, eng))
+
+	port := os.Getenv("PORT")
+	if port == "" {
+		port = "8078"
+	}
+	log.Printf("weebclone listening on :%s", port)
+	log.Fatal(http.ListenAndServe(":"+port, srv.Handler()))
+}

@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Mihon/Tachiyomi extension manifest.
+  Keys verified against mihonapp/mihon ExtensionLoader:
+    tachiyomi.extension.class  -> FQCN(s) of the Source implementation
+    tachiyomix.name            -> display name
+    tachiyomix.extensionLib    -> extension-lib version (also derived from
+                                  versionName "1.6.x" fallback; 1.6 is supported)
+    tachiyomix.contentWarning  -> 1 = MIXED (site carries adult-tagged titles)
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="eu.kanade.tachiyomi.extension.en.weebclone">
+
+    <!-- Required: Mihon only loads packages declaring this feature as extensions -->
+    <uses-feature android:name="tachiyomi.extension" />
+    <uses-permission android:name="android.permission.INTERNET" />
+
+    <application android:label="WeebClone" android:icon="@mipmap/ic_launcher">
+        <meta-data
+            android:name="tachiyomi.extension.class"
+            android:value="eu.kanade.tachiyomi.extension.en.weebclone.WeebClone" />
+        <meta-data
+            android:name="tachiyomix.name"
+            android:value="WeebClone" />
+        <meta-data
+            android:name="tachiyomix.extensionLib"
+            android:value="1.6" />
+        <meta-data
+            android:name="tachiyomix.contentWarning"
+            android:value="1" />
+    </application>
+
+</manifest>

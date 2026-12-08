@@ -1,0 +1,240 @@
+// Package imgproxy fetches covers/pages from upstream CDNs so
+// clients never touch them directly (FortiGuard-filtered networks).
+// Features:
+//   - byte-capped LRU cache (default 96MB)
+//   - singleflight: concurrent requests for the same image share one fetch
+//   - optional downscale (?w=px) via Lanczos, re-encoded as JPEG q82
+//   - immutable long-lived cache headers (URLs are content-addressed)
+package imgproxy
+
+import (
+	"bytes"
+	"container/list"
+	"encoding/json"
+	"fmt"
+	"image/jpeg"
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+	"sync"
+
+	"github.com/disintegration/imaging"
+	"golang.org/x/sync/singleflight"
+)
+
+type Proxy struct {
+	client *http.Client
+	cache  *lruCache
+	flight singleflight.Group
+
+	hostsMu sync.RWMutex
+	hosts   map[string]bool
+}
+
+func New(client *http.Client) *Proxy {
+	return &Proxy{
+		client: client,
+		cache:  newLRU(96 << 20), // 96MB
+		hosts: map[string]bool{
+			"temp.compsci88.com":      true,
+			"hot.planeptune.us":       true,
+			"scans-hot.planeptune.us": true,
+			"scans.lastation.us":      true,
+			"official.lowee.us":       true,
+			// Legacy: covers stored on canonical rows from the removed
+			// Toonkotsu source (removed 2026-11-04) still point here; the
+			// entry stays so those covers keep loading.
+			"toonkotsu.com": true,
+			// MangaPill serves covers and pages from this CDN; it 403s
+			// without a mangapill.com Referer (see fetchAndResize).
+			"cdn.readdetectiveconan.com": true,
+		},
+	}
+}
+
+// LearnHosts allowlists CDN hosts we actually observed in weebcentral's
+// own chapter image fragments. weebcentral rotates CDN hosts per series
+// (hot.planeptune.us, scans.lastation.us, official.lowee.us, ...), so a
+// hardcoded list is whack-a-mole. Hosts can only enter this set via our
+// own scrape of weebcentral HTML, never from user input, so the proxy
+// still refuses arbitrary third-party hosts.
+func (p *Proxy) LearnHosts(urls []string) {
+	p.hostsMu.Lock()
+	defer p.hostsMu.Unlock()
+	for _, raw := range urls {
+		if u, err := url.Parse(raw); err == nil && u.Scheme == "https" && u.Host != "" {
+			p.hosts[u.Host] = true
+		}
+	}
+}
+
+func (p *Proxy) hostAllowed(host string) bool {
+	p.hostsMu.RLock()
+	defer p.hostsMu.RUnlock()
+	return p.hosts[host]
+}
+
+type cacheEntry struct {
+	key   string
+	body  []byte
+	ctype string
+	size  int
+}
+
+type lruCache struct {
+	mu      sync.Mutex
+	maxByte int
+	used    int
+	ll      *list.List
+	items   map[string]*list.Element
+}
+
+func newLRU(maxByte int) *lruCache {
+	return &lruCache{maxByte: maxByte, ll: list.New(), items: map[string]*list.Element{}}
+}
+
+func (c *lruCache) get(key string) ([]byte, string, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.items[key]; ok {
+		c.ll.MoveToFront(el)
+		e := el.Value.(*cacheEntry)
+		return e.body, e.ctype, true
+	}
+	return nil, "", false
+}
+
+func (c *lruCache) add(key string, body []byte, ctype string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if el, ok := c.items[key]; ok {
+		c.ll.MoveToFront(el)
+		return
+	}
+	e := &cacheEntry{key: key, body: body, ctype: ctype, size: len(body)}
+	// don't cache single items larger than the whole budget
+	if e.size > c.maxByte {
+		return
+	}
+	for c.used+e.size > c.maxByte && c.ll.Len() > 0 {
+		old := c.ll.Back()
+		oe := old.Value.(*cacheEntry)
+		c.used -= oe.size
+		delete(c.items, oe.key)
+		c.ll.Remove(old)
+	}
+	c.ll.PushFront(e)
+	c.items[key] = c.ll.Front()
+	c.used += e.size
+}
+
+func writeErr(w http.ResponseWriter, code int, msg string) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(code)
+	json.NewEncoder(w).Encode(map[string]string{"error": msg})
+}
+
+func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
+	raw := r.URL.Query().Get("u")
+	if raw == "" {
+		writeErr(w, 400, "missing u")
+		return
+	}
+	u, err := url.Parse(raw)
+	if err != nil || u.Scheme != "https" || !p.hostAllowed(u.Host) {
+		writeErr(w, 400, "not a proxied host")
+		return
+	}
+	width := 0
+	if ws := r.URL.Query().Get("w"); ws != "" {
+		if n, err := strconv.Atoi(ws); err == nil && n > 0 && n <= 1600 {
+			width = n
+		}
+	}
+	key := fmt.Sprintf("%s|w=%d", raw, width)
+
+	if body, ctype, ok := p.cache.get(key); ok {
+		serveImg(w, body, ctype, true)
+		return
+	}
+
+	v, err, _ := p.flight.Do(key, func() (any, error) {
+		if body, ctype, ok := p.cache.get(key); ok {
+			return [2]any{body, ctype}, nil
+		}
+		body, ctype, err := p.fetchAndResize(raw, width)
+		if err != nil {
+			return nil, err
+		}
+		p.cache.add(key, body, ctype)
+		return [2]any{body, ctype}, nil
+	})
+	if err != nil {
+		writeErr(w, 502, "image proxy failed")
+		return
+	}
+	pair := v.([2]any)
+	serveImg(w, pair[0].([]byte), pair[1].(string), false)
+}
+
+func serveImg(w http.ResponseWriter, body []byte, ctype string, hit bool) {
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+	if hit {
+		w.Header().Set("X-Cache", "HIT")
+	} else {
+		w.Header().Set("X-Cache", "MISS")
+	}
+	w.Write(body)
+}
+
+func (p *Proxy) fetchAndResize(raw string, width int) ([]byte, string, error) {
+	req, _ := http.NewRequest("GET", raw, nil)
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	// MangaPill's CDN hotlink-protects its images: no Referer, no image.
+	if pu, err := url.Parse(raw); err == nil && pu.Host == "cdn.readdetectiveconan.com" {
+		req.Header.Set("Referer", "https://mangapill.com/")
+	}
+	resp, err := p.client.Do(req)
+	if err != nil {
+		return nil, "", err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode != 200 {
+		return nil, "", fmt.Errorf("status %d", resp.StatusCode)
+	}
+	body, err := io.ReadAll(io.LimitReader(resp.Body, 32<<20))
+	if err != nil {
+		return nil, "", err
+	}
+	ctype := resp.Header.Get("Content-Type")
+	if ctype == "" {
+		ctype = http.DetectContentType(body)
+	}
+
+	if width > 0 {
+		if out, ok := tryResize(body, width); ok {
+			return out, "image/jpeg", nil
+		}
+		// fall through to original on resize failure
+	}
+	return body, ctype, nil
+}
+
+func tryResize(body []byte, width int) ([]byte, bool) {
+	img, err := imaging.Decode(bytes.NewReader(body))
+	if err != nil {
+		return nil, false
+	}
+	if img.Bounds().Dx() <= width {
+		return nil, false // no upscaling; serve original
+	}
+	resized := imaging.Resize(img, width, 0, imaging.Lanczos)
+	var buf bytes.Buffer
+	if err := jpeg.Encode(&buf, resized, &jpeg.Options{Quality: 82}); err != nil {
+		return nil, false
+	}
+	return buf.Bytes(), true
+}
