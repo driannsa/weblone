@@ -63,7 +63,7 @@
          @touchend="onSwipe">
       <img :key="pageIdx" class="ppage" :src="pageSrc(pageIdx)"
            :alt="`Page ${pageIdx + 1} of ${total}`" decoding="async" fetchpriority="high"
-           @load="onPageShown" @error="onPageShown">
+           @load="onPageShown" @error="onPagedError">
       <button class="tapzone left" type="button" aria-label="Previous page" @click="prevPage"></button>
       <button class="tapzone mid" type="button" aria-label="Toggle controls" @click="toggleChrome"></button>
       <button class="tapzone right" type="button" aria-label="Next page" @click="nextPage"></button>
@@ -124,8 +124,8 @@
 </template>
 
 <script setup>
-import { ref, computed, watch, nextTick, onBeforeUnmount } from 'vue'
-import { chapterDetail, invalidateChapter, px, readerWidth, QUALITY_WIDTH, clearPicksCache, setChapterChoice } from '../api.js'
+import { ref, reactive, computed, watch, nextTick, onBeforeUnmount } from 'vue'
+import { chapterDetail, invalidateChapter, px, readerWidth, QUALITY_WIDTH, clearPicksCache, setChapterChoice, pageAlternates } from '../api.js'
 import { store, markChapterRead, savePageProgress } from '../store.js'
 import { useRouter } from 'vue-router'
 
@@ -178,7 +178,26 @@ const qualities = [['low', 'Low'], ['med', 'Medium'], ['high', 'High'], ['orig',
 const qdesc = { low: '600px — fastest', med: '900px — balanced', high: '1200px — sharp', orig: 'full size — slowest' }
 const total = computed(() => ch.value ? ch.value.pages.length : 0)
 const qWidth = () => QUALITY_WIDTH[store.quality] ?? 900
-const pageSrc = i => ch.value ? px(ch.value.pages[i], qWidth()) : ''
+// Silent page swaps (silent-merge A4/D4): when a page image
+// fails, its alternate (same page, another variant) replaces it
+// invisibly. altSrc maps page index -> swapped raw URL; each
+// page gets exactly one swap attempt.
+const altSrc = reactive({})
+const altTried = new Set()
+const pageSrc = i => ch.value ? px(altSrc[i] ?? ch.value.pages[i], qWidth()) : ''
+
+async function swapAlternate(i) {
+  if (!ch.value || altTried.has(i)) return false
+  altTried.add(i)
+  try {
+    const r = await pageAlternates(ch.value.chapter_id || props.id, i)
+    const cur = ch.value.pages[i]
+    const alt = (r.alternates || []).find(u => u && u !== cur)
+    if (!alt) return false
+    altSrc[i] = alt
+    return true
+  } catch { return false }
+}
 
 let queue = []
 let active = 0
@@ -224,7 +243,14 @@ function pump() {
       pump()
     }
     img.addEventListener('load', () => done(true), { once: true })
-    img.addEventListener('error', () => done(false), { once: true })
+    img.addEventListener('error', async () => {
+      const i = Number(img.dataset.idx)
+      if (await swapAlternate(i)) {
+        img.addEventListener('load', () => done(true), { once: true })
+        img.addEventListener('error', () => done(false), { once: true })
+        img.src = pageSrc(i)
+      } else done(false)
+    }, { once: true })
     img.src = img.dataset.src
   }
 }
@@ -250,6 +276,11 @@ function onSwipe(e) {
   if (dx < 0) nextPage()
   else prevPage()
 }
+async function onPagedError() {
+  if (await swapAlternate(pageIdx.value)) return // src swaps reactively
+  onPageShown()
+}
+
 function onPageShown() {
   // preload neighbors
   for (const i of [pageIdx.value - 1, pageIdx.value + 1]) {
@@ -305,6 +336,9 @@ function resumeStrip() {
 }
 
 async function load() {
+  // Fresh chapter: no page has a swapped alternate or an attempt.
+  for (const k of Object.keys(altSrc)) delete altSrc[k]
+  altTried.clear()
   cancelled = true
   if (seenObserver) { seenObserver.disconnect(); seenObserver = null }
   ch.value = null

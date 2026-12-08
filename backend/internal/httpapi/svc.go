@@ -10,11 +10,13 @@ import (
 	"context"
 	"fmt"
 	"net/http"
+	neturl "net/url"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
+	"weebclone/internal/imgproxy"
 	"weebclone/internal/source"
 	"weebclone/internal/sources/weebcentral"
 	"weebclone/internal/store"
@@ -758,4 +760,84 @@ func (s *Server) candidateSide(r *store.SourceSeriesRow) map[string]any {
 		}
 	}
 	return out
+}
+
+// ---------- page alternates (silent-merge plan A4 step 1) ----------
+
+type pagesEntry struct {
+	pages []string
+	at    time.Time
+}
+
+// variantPages returns a variant's page list, memoized for 10
+// minutes.
+func (s *Server) variantPages(ctx context.Context, v *store.VariantRow) ([]string, error) {
+	s.pagesMu.Lock()
+	if e, ok := s.pagesCache[v.ID]; ok && time.Since(e.at) < 10*time.Minute {
+		s.pagesMu.Unlock()
+		return e.pages, nil
+	}
+	s.pagesMu.Unlock()
+	src := source.Get(v.SourceID)
+	if src == nil {
+		return nil, fmt.Errorf("unknown source %s", v.SourceID)
+	}
+	pages, err := src.Pages(ctx, v.SourceChapterID)
+	if err != nil {
+		return nil, err
+	}
+	s.pagesMu.Lock()
+	s.pagesCache[v.ID] = pagesEntry{pages: pages, at: time.Now()}
+	s.pagesMu.Unlock()
+	return pages, nil
+}
+
+// svcPageAlternates returns up to 3 alternate upstream URLs for
+// page n (0-based) of a chapter, across its variants in read
+// order — with hosts currently deprioritized by the image proxy's
+// failure tracker (C3) sorted last. Step 1 returns raw upstream
+// URLs; the Reader wraps them in /img like any other page.
+func (s *Server) svcPageAlternates(ctx context.Context, id string, n int) ([]string, error) {
+	var ch *store.ChapterRow
+	if v, err := s.store.GetVariant(id); err == nil {
+		c, err := s.store.GetChapter(v.ChapterID)
+		if err != nil {
+			return nil, err
+		}
+		ch = c
+	} else if c, err := s.store.GetChapter(id); err == nil {
+		ch = c
+	} else {
+		return nil, fmt.Errorf("chapter not found")
+	}
+	policies := s.store.GetSeriesPolicy(ch.SeriesID)
+	var urls []string
+	for _, v := range s.engine.OrderedVariants(ch, policies) {
+		pages, err := s.variantPages(ctx, v)
+		if err != nil || n >= len(pages) {
+			continue
+		}
+		urls = append(urls, pages[n])
+	}
+	// Deprioritized hosts last (stable), then cap at 3.
+	var good, bad []string
+	for _, u := range urls {
+		host := ""
+		if pu, err := neturl.Parse(u); err == nil {
+			host = pu.Host
+		}
+		if imgproxy.HostDeprioritized(host) {
+			bad = append(bad, u)
+		} else {
+			good = append(good, u)
+		}
+	}
+	urls = append(good, bad...)
+	if len(urls) > 3 {
+		urls = urls[:3]
+	}
+	if urls == nil {
+		urls = []string{}
+	}
+	return urls, nil
 }
