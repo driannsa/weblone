@@ -1027,3 +1027,57 @@ func (s *Store) Fresh(entity, id string, ttl time.Duration) bool {
 	t, ok := s.SyncFetchedAt(entity, id)
 	return ok && time.Since(time.Unix(t, 0)) < ttl
 }
+
+// ---------- variant health (silent-merge plan A3) ----------
+
+// VariantHealth is one variant's recent read record.
+type VariantHealth struct {
+	Failures    int
+	LastFailure int64
+	LastSuccess int64
+}
+
+// RecordVariantResult notes a read outcome for a variant: a
+// success zeroes the consecutive-failure counter; a failure
+// increments it and stamps the time.
+func (s *Store) RecordVariantResult(variantID string, ok bool) {
+	now := time.Now().Unix()
+	if ok {
+		s.db.Exec(`INSERT INTO chapter_variant_health(variant_id, consecutive_failures, last_failure_at, last_success_at)
+			VALUES (?, 0, 0, ?) ON CONFLICT(variant_id) DO UPDATE SET
+			consecutive_failures=0, last_success_at=excluded.last_success_at`, variantID, now)
+		return
+	}
+	s.db.Exec(`INSERT INTO chapter_variant_health(variant_id, consecutive_failures, last_failure_at, last_success_at)
+		VALUES (?, 1, ?, 0) ON CONFLICT(variant_id) DO UPDATE SET
+		consecutive_failures=consecutive_failures+1, last_failure_at=excluded.last_failure_at`, variantID, now)
+}
+
+// VariantHealthFor returns health records for the given variants
+// (missing rows mean "no record" = healthy).
+func (s *Store) VariantHealthFor(ids []string) map[string]VariantHealth {
+	out := map[string]VariantHealth{}
+	if len(ids) == 0 {
+		return out
+	}
+	ph := make([]string, len(ids))
+	args := make([]any, len(ids))
+	for i, id := range ids {
+		ph[i] = "?"
+		args[i] = id
+	}
+	rows, err := s.db.Query(`SELECT variant_id, consecutive_failures, last_failure_at, last_success_at
+		FROM chapter_variant_health WHERE variant_id IN (`+strings.Join(ph, ",")+`)`, args...)
+	if err != nil {
+		return out
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id string
+		var h VariantHealth
+		if err := rows.Scan(&id, &h.Failures, &h.LastFailure, &h.LastSuccess); err == nil {
+			out[id] = h
+		}
+	}
+	return out
+}

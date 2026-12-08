@@ -487,11 +487,14 @@ func (s *Server) readChapterVariants(ctx context.Context, ch *store.ChapterRow) 
 			// it — a variant whose Pages() answers but whose CDN
 			// is dead must fall through silently too.
 			if len(ch.Variants) > 1 && !s.probeVariant(ctx, v, out.Pages) {
+				s.store.RecordVariantResult(v.ID, false)
 				chain = append(chain, fmt.Sprintf("%s: page probe failed", v.ID))
 				continue
 			}
+			s.store.RecordVariantResult(v.ID, true)
 			return out, nil
 		}
+		s.store.RecordVariantResult(v.ID, false)
 		chain = append(chain, fmt.Sprintf("%s: %v", v.ID, err))
 		if firstErr == nil {
 			firstErr = err

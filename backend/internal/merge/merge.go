@@ -20,6 +20,7 @@ import (
 	"time"
 	"unicode"
 
+	"weebclone/internal/resilience"
 	"weebclone/internal/source"
 	"weebclone/internal/store"
 	"weebclone/internal/textutil"
@@ -835,11 +836,65 @@ func (e *Engine) OrderedVariants(ch *store.ChapterRow, policies map[string]strin
 		}
 	}
 	sort.SliceStable(rest, func(i, j int) bool { return rank(rest[i]) < rank(rest[j]) })
+	rest = e.demoteUnhealthy(rest)
 	out := append(first, rest...)
 	if len(out) == 0 {
 		out = append(out, ch.Variants...)
 	}
 	return out
+}
+
+// sourceHosts maps a source id to the host its circuit breaker is
+// keyed by (silent-merge plan C1). Sources not listed have no
+// breaker demotion.
+var sourceHosts = map[string]string{
+	"weebcentral": "weebcentral.com",
+	"mangapill":   "mangapill.com",
+}
+
+// demoteUnhealthy stable-partitions variants so recently-failing
+// ones are attempted last (silent-merge plan A3 + C1):
+//   - a variant whose source's circuit breaker is open sorts
+//     last (unless it is the only source — the caller still gets
+//     every variant, so a lone broken source is still tried:
+//     fail-open);
+//   - a variant with >=3 consecutive failures inside 30 minutes
+//     sorts last; after 30 quiet minutes the counter is treated
+//     as reset and the variant returns to its natural position.
+func (e *Engine) demoteUnhealthy(rest []*store.VariantRow) []*store.VariantRow {
+	if len(rest) < 2 {
+		return rest
+	}
+	ids := make([]string, len(rest))
+	srcs := map[string]bool{}
+	for i, v := range rest {
+		ids[i] = v.ID
+		srcs[v.SourceID] = true
+	}
+	health := e.store.VariantHealthFor(ids)
+	now := time.Now().Unix()
+	bad := func(v *store.VariantRow) bool {
+		if host := sourceHosts[v.SourceID]; host != "" && len(srcs) > 1 && resilience.BreakerOpen(host) {
+			return true
+		}
+		h, ok := health[v.ID]
+		if !ok {
+			return false
+		}
+		if h.Failures >= 3 && now-h.LastFailure < 30*60 {
+			return true
+		}
+		return false
+	}
+	var good, badOnes []*store.VariantRow
+	for _, v := range rest {
+		if bad(v) {
+			badOnes = append(badOnes, v)
+		} else {
+			good = append(good, v)
+		}
+	}
+	return append(good, badOnes...)
 }
 
 // autoMergeThreshold is the ScorePair total at or above which an

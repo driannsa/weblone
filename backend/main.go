@@ -85,7 +85,7 @@ func newHTTPClient() *http.Client {
 	// Retry/backoff/circuit-breaker around every upstream call
 	// (§3.4): weebcentral, MAL and the image proxy all share this
 	// client, so they all inherit the resilience behaviour.
-	return &http.Client{Transport: &resilience.Transport{Base: tr}, Timeout: 45 * time.Second}
+	return &http.Client{Transport: resilience.New(tr), Timeout: 45 * time.Second}
 }
 
 // setupLogging installs the structured logger (§3.2): JSON in
@@ -218,6 +218,10 @@ func main() {
 
 	eng := engine()
 	srv := httpapi.New(store, eng, wc, imgHandler, mal.New(st, httpClient, eng))
+
+	// Background jobs (silent-merge B6 + C4): 6h re-discovery
+	// batches and the nightly variant health probe.
+	go srv.StartBackgroundJobs(context.Background())
 
 	port := cfg.port
 	log.Print(cfg.summary(disabledSrc))

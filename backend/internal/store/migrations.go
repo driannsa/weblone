@@ -38,6 +38,7 @@ var migrations = []migration{
 	{1, "baseline_columns", migrateBaselineColumns},
 	{2, "foreign_keys", migrateForeignKeys},
 	{3, "perf_indexes", migratePerfIndexes},
+	{4, "variant_health", migrateVariantHealth},
 }
 
 func runMigrations(db *sql.DB) error {
@@ -311,4 +312,16 @@ func migratePerfIndexes(db *sql.DB) error {
 		}
 	}
 	return nil
+}
+
+// migrateVariantHealth (silent-merge plan A3) creates the
+// per-variant health table the read path records outcomes into
+// and OrderedVariants consults.
+func migrateVariantHealth(db *sql.DB) error {
+	_, err := db.Exec(`CREATE TABLE IF NOT EXISTS chapter_variant_health (
+		variant_id TEXT PRIMARY KEY,
+		consecutive_failures INTEGER NOT NULL DEFAULT 0,
+		last_failure_at INTEGER NOT NULL DEFAULT 0,
+		last_success_at INTEGER NOT NULL DEFAULT 0)`)
+	return err
 }

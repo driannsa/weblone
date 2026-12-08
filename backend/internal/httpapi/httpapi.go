@@ -20,6 +20,7 @@ import (
 	"weebclone/internal/mal"
 	"weebclone/internal/merge"
 	"weebclone/internal/ratelimit"
+	"weebclone/internal/resilience"
 	"weebclone/internal/source"
 	"weebclone/internal/sources/weebcentral"
 	"weebclone/internal/store"
@@ -509,6 +510,18 @@ func (s *Server) Handler() http.Handler {
 		}
 		// A circuit-broken source is reported but does NOT fail
 		// readiness: fail-soft means it just contributes nothing.
+		// (Silent-merge C1: breaker state is informational here.)
+		var openBreakers []string
+		for _, host := range []string{"weebcentral.com", "mangapill.com"} {
+			if resilience.BreakerOpen(host) {
+				openBreakers = append(openBreakers, host)
+			}
+		}
+		if len(openBreakers) > 0 {
+			checks["circuit_breakers_open"] = strings.Join(openBreakers, ",")
+		} else {
+			checks["circuit_breakers_open"] = "none"
+		}
 		w.Header().Set("Content-Type", "application/json")
 		if !ready {
 			w.WriteHeader(http.StatusServiceUnavailable)
