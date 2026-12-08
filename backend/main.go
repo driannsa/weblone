@@ -11,24 +11,37 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"crypto/x509"
 	"fmt"
 	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"os"
+	"os/signal"
 	"strings"
+	"syscall"
 	"time"
 
 	"weebclone/internal/httpapi"
 	"weebclone/internal/mal"
+	"weebclone/internal/resilience"
 	"weebclone/internal/sources/mangadot"
 	"weebclone/internal/sources/mangapill"
 	"weebclone/internal/sources/weebcentral"
+	intstore "weebclone/internal/store"
 )
 
 var httpClient *http.Client
+
+// Build info beyond version (config.go), settable via -ldflags
+// -X main.commit=... -X main.buildDate=...
+var (
+	commit    = ""
+	buildDate = ""
+)
 
 // newHTTPClient builds the shared client: system cert pool plus the
 // sandbox egress CA when present (the sandbox intercepts TLS; the CA
@@ -63,10 +76,24 @@ func newHTTPClient() *http.Client {
 		IdleConnTimeout:       90 * time.Second,
 		ResponseHeaderTimeout: 20 * time.Second,
 	}
-	return &http.Client{Transport: tr, Timeout: 45 * time.Second}
+	// Retry/backoff/circuit-breaker around every upstream call
+	// (§3.4): weebcentral, MAL and the image proxy all share this
+	// client, so they all inherit the resilience behaviour.
+	return &http.Client{Transport: &resilience.Transport{Base: tr}, Timeout: 45 * time.Second}
+}
+
+// setupLogging installs the structured logger (§3.2): JSON in
+// production (WEEB_LOG_FORMAT=json), human text otherwise.
+func setupLogging() {
+	if os.Getenv("WEEB_LOG_FORMAT") == "json" {
+		slog.SetDefault(slog.New(slog.NewJSONHandler(os.Stderr, nil)))
+	} else {
+		slog.SetDefault(slog.New(slog.NewTextHandler(os.Stderr, nil)))
+	}
 }
 
 func main() {
+	setupLogging()
 	cfg := loadConfig()
 	for _, arg := range os.Args[1:] {
 		switch arg {
@@ -80,11 +107,49 @@ func main() {
 			}
 			fmt.Println("config ok")
 			os.Exit(0)
+		case "--migrate-dry-run":
+			pending, err := intstore.PendingMigrationVersions(cfg.dbPath)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "migrate dry-run:", err)
+				os.Exit(1)
+			}
+			if len(pending) == 0 {
+				fmt.Println("no pending migrations")
+			} else {
+				fmt.Println("pending migrations:", pending)
+			}
+			os.Exit(0)
+		case "--migrate-only":
+			st, err := openStore(cfg.dbPath)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "migrate:", err)
+				os.Exit(1)
+			}
+			st.Close()
+			fmt.Println("migrations applied")
+			os.Exit(0)
+		case "--backup-now":
+			st, err := openStore(cfg.dbPath)
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "backup:", err)
+				os.Exit(1)
+			}
+			path, err := runBackup(st)
+			st.Close()
+			if err != nil {
+				fmt.Fprintln(os.Stderr, "backup:", err)
+				os.Exit(1)
+			}
+			fmt.Println("backup written:", path)
+			os.Exit(0)
 		}
 	}
 	if err := cfg.validate(); err != nil {
 		log.Fatalf("config invalid: %v", err)
 	}
+	httpapi.Version = version
+	httpapi.Commit = commit
+	httpapi.BuildDate = buildDate
 
 	httpClient = newHTTPClient()
 	initImgProxy()
@@ -150,6 +215,28 @@ func main() {
 
 	port := cfg.port
 	log.Print(cfg.summary(disabledSrc))
+
+	// Graceful shutdown (§3.3): on SIGINT/SIGTERM, stop accepting
+	// and drain in-flight requests for up to 15s, then close the
+	// store.
+	httpSrv := &http.Server{Addr: ":" + port, Handler: srv.Handler()}
+	go func() {
+		sigCh := make(chan os.Signal, 1)
+		signal.Notify(sigCh, syscall.SIGINT, syscall.SIGTERM)
+		<-sigCh
+		log.Print("shutdown signal received, draining (15s)")
+		ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+		defer cancel()
+		if err := httpSrv.Shutdown(ctx); err != nil {
+			log.Printf("graceful shutdown: %v", err)
+		}
+	}()
 	log.Printf("weebclone listening on :%s", port)
-	log.Fatal(http.ListenAndServe(":"+port, srv.Handler()))
+	if err := httpSrv.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatal(err)
+	}
+	if err := st.Close(); err != nil {
+		log.Printf("close store: %v", err)
+	}
+	log.Print("weebclone stopped")
 }

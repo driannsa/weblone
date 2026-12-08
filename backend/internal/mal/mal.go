@@ -51,6 +51,13 @@ type Client struct {
 	secret string
 
 	sessionSecret string
+	// sessionSecretPrev is the previous session secret during a
+	// rotation (§4.4): tokens signed with it still verify, new
+	// tokens are always issued with sessionSecret.
+	sessionSecretPrev string
+	// publicURL (WEEB_PUBLIC_URL) is the authoritative public base
+	// for the OAuth redirect URI (§1.2).
+	publicURL string
 
 	mu       sync.Mutex
 	pendings map[string]*pendingAuth
@@ -67,12 +74,14 @@ func New(st *store.Store, hc *http.Client, engine *merge.Engine) *Client {
 		hc = http.DefaultClient
 	}
 	return &Client{
-		store:         st,
-		engine:        engine,
-		http:          hc,
-		sessionSecret: os.Getenv("WEEB_SESSION_SECRET"),
-		id:            os.Getenv("MAL_CLIENT_ID"),
-		secret:        os.Getenv("MAL_CLIENT_SECRET"),
+		store:             st,
+		engine:            engine,
+		http:              hc,
+		sessionSecret:     os.Getenv("WEEB_SESSION_SECRET"),
+		sessionSecretPrev: os.Getenv("WEEB_SESSION_SECRET_PREV"),
+		publicURL:         strings.TrimSuffix(os.Getenv("WEEB_PUBLIC_URL"), "/"),
+		id:                os.Getenv("MAL_CLIENT_ID"),
+		secret:            os.Getenv("MAL_CLIENT_SECRET"),
 	}
 }
 
@@ -390,10 +399,36 @@ func randString(n int) string {
 	return string(b)
 }
 
-// redirectURI derives the OAuth callback URL from the request that
-// started (or is completing) the flow, honouring the proxy headers
-// Railway sets, so it matches the URI registered in the MAL app.
-func redirectURI(r *http.Request) string {
+// allowedOriginHosts is the set of hosts a redirect URI may be
+// derived from: WEEB_ALLOWED_ORIGINS when set, else the known
+// deployment + local dev origins.
+func allowedOriginHosts() map[string]string {
+	raw := os.Getenv("WEEB_ALLOWED_ORIGINS")
+	origins := []string{"https://cloned.up.railway.app", "http://localhost:5173", "http://localhost:8078"}
+	if raw != "" {
+		origins = strings.Split(raw, ",")
+	}
+	out := map[string]string{}
+	for _, o := range origins {
+		o = strings.TrimSpace(o)
+		if u, err := url.Parse(o); err == nil && u.Host != "" {
+			out[u.Host] = o
+		}
+	}
+	return out
+}
+
+// redirectURI builds the OAuth callback URL (§1.2). When
+// WEEB_PUBLIC_URL is set it is authoritative and forwarded headers
+// are ignored entirely. Otherwise the URI is derived from the
+// request (honouring Railway's proxy headers) ONLY when the host
+// is in the allowlist; an unrecognized Host falls back to the
+// first allowlisted origin instead of being trusted — a
+// Host-header injection must not be able to steer the OAuth flow.
+func (c *Client) redirectURI(r *http.Request) string {
+	if c.publicURL != "" {
+		return c.publicURL + "/api/mal/callback"
+	}
 	proto := r.Header.Get("X-Forwarded-Proto")
 	if proto == "" {
 		if r.TLS != nil {
@@ -405,6 +440,12 @@ func redirectURI(r *http.Request) string {
 	host := r.Header.Get("X-Forwarded-Host")
 	if host == "" {
 		host = r.Host
+	}
+	allowed := allowedOriginHosts()
+	if _, ok := allowed[host]; !ok {
+		for _, origin := range allowed {
+			return origin + "/api/mal/callback"
+		}
 	}
 	return proto + "://" + host + "/api/mal/callback"
 }
@@ -444,9 +485,21 @@ func (c *Client) sessionAccount(r *http.Request) (string, bool) {
 	if len(parts) != 3 {
 		return "", false
 	}
-	mac := hmac.New(sha256.New, []byte(c.sessionSecret))
-	mac.Write([]byte(parts[0] + "." + parts[1]))
-	if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(parts[2])) != 1 {
+	// Verify against the current secret, then the previous one
+	// (rotation window, §4.4). Issuance always uses the current.
+	verified := false
+	for _, secret := range []string{c.sessionSecret, c.sessionSecretPrev} {
+		if secret == "" {
+			continue
+		}
+		mac := hmac.New(sha256.New, []byte(secret))
+		mac.Write([]byte(parts[0] + "." + parts[1]))
+		if subtle.ConstantTimeCompare([]byte(hex.EncodeToString(mac.Sum(nil))), []byte(parts[2])) == 1 {
+			verified = true
+			break
+		}
+	}
+	if !verified {
 		return "", false
 	}
 	exp, err := strconv.ParseInt(parts[1], 10, 64)

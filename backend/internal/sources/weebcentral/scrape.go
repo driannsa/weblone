@@ -214,52 +214,6 @@ func (s *Source) hotSeries(sort string) ([]Series, error) {
 	return dedupeSeries(out), nil
 }
 
-func (s *Source) latestUpdates(page string) ([]Update, error) {
-	if page == "" {
-		page = "1"
-	}
-	// Fetch 3 upstream pages in parallel for deeper coverage (96 items).
-	// Upstream /latest-updates/{p} paginates with zero overlap.
-	p, _ := strconv.Atoi(page)
-	if p < 1 {
-		p = 1
-	}
-	type res struct {
-		idx   int
-		items []Update
-		err   error
-	}
-	ch := make(chan res, 3)
-	for i := 0; i < 3; i++ {
-		go func(i int) {
-			items, err := s.latestUpdatesPage(strconv.Itoa(p + i))
-			ch <- res{i, items, err}
-		}(i)
-	}
-	pages := make([][]Update, 3)
-	for i := 0; i < 3; i++ {
-		r := <-ch
-		if r.err != nil {
-			if i == 0 && len(pages[0]) == 0 {
-				return nil, r.err
-			}
-			continue
-		}
-		pages[r.idx] = r.items
-	}
-	out := []Update{}
-	seen := map[string]bool{}
-	for _, items := range pages {
-		for _, u := range items {
-			if !seen[u.ChapterID] {
-				seen[u.ChapterID] = true
-				out = append(out, u)
-			}
-		}
-	}
-	return out, nil
-}
-
 func (s *Source) latestUpdatesPage(page string) ([]Update, error) {
 	body, _, err := s.fetch("/latest-updates/"+page, nil)
 	if err != nil {

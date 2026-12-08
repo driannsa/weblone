@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"sync"
 
 	"weebclone/internal/source"
 	"weebclone/internal/sources/weebcentral"
@@ -200,16 +201,29 @@ func (s *Server) svcSearch(ctx context.Context, q string) ([]listItem, error) {
 		return nil, err
 	}
 	if len(rows) == 0 {
-		// Grow the index: live-search every source, ingest, search again.
+		// Grow the index: live-search every source concurrently
+		// (§2.3 — the cold path used to pay each source's latency
+		// in sequence), ingest, search again. Each source is gated
+		// by the per-source upstream limiter (§1.3); a source that
+		// is over budget or fails contributes nothing (fail-soft).
+		var wg sync.WaitGroup
 		for _, src := range source.ByPriority() {
-			hits, err := src.Search(ctx, q)
-			if err != nil {
+			if !s.upstreamAllow(src.ID()) {
 				continue
 			}
-			for _, h := range hits {
-				s.engine.IngestSeries(ctx, h)
-			}
+			wg.Add(1)
+			go func(src source.Source) {
+				defer wg.Done()
+				hits, err := src.Search(ctx, q)
+				if err != nil {
+					return
+				}
+				for _, h := range hits {
+					s.engine.IngestSeries(ctx, h)
+				}
+			}(src)
 		}
+		wg.Wait()
 		rows, err = s.store.SearchSeries(q)
 		if err != nil {
 			return nil, err
@@ -469,6 +483,12 @@ func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, er
 	}
 	// 4) legacy fallback: WeebCentral native id, series not yet synced.
 	//    Preserves the exact pre-merge behavior (incl. prev/next semantics).
+	if s.wc == nil {
+		// WeebCentral disabled via WEEB_DISABLE_SOURCES: there is
+		// no legacy fallback to fall back to (§3.1 item 1 — this
+		// used to nil-pointer panic).
+		return nil, weebcentral.ErrNotFound
+	}
 	ch, err := s.wc.ChapterPages(id)
 	if err != nil {
 		return nil, err
