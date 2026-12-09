@@ -263,7 +263,7 @@ func retryableFetchErr(err error) bool {
 
 func (p *Proxy) fetchOnce(raw string, width int) ([]byte, string, error) {
 	req, _ := http.NewRequest("GET", raw, nil)
-	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36")
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 	// MangaPill's CDN hotlink-protects its images: no Referer, no image.
 	if pu, err := url.Parse(raw); err == nil && pu.Host == "cdn.readdetectiveconan.com" {
 		req.Header.Set("Referer", "https://mangapill.com/")

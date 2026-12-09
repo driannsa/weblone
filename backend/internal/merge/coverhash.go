@@ -66,6 +66,10 @@ func (e *Engine) coverHashFor(ctx context.Context, url string) (uint64, bool) {
 	if err != nil {
 		return 0, false
 	}
+	// Cover hosts can reject the default Go UA the way the page
+	// CDNs do; identify as a browser so the fetch is not refused
+	// for its fingerprint alone.
+	req.Header.Set("User-Agent", "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
 	resp, err := e.http.Do(req)
 	if err != nil || resp.StatusCode != 200 {
 		if resp != nil {
