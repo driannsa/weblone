@@ -14,12 +14,15 @@
             ><span class="covz"
               ><img
                 v-if="s.cover && !coverFailed"
+                ref="coverImg"
+                :class="{ loaded: coverLoaded }"
                 :src="px(s.cover, 360)"
                 alt=""
                 width="180"
                 height="258"
                 loading="lazy"
                 decoding="async"
+                @load="coverLoaded = true"
                 @error="coverFailed = true"
               /><span v-else class="plate" role="img" :aria-label="s.title"
                 ><span class="plateframe"
@@ -32,9 +35,6 @@
         <slot name="overlay-tl" />
         <slot name="overlay-tr" />
         <slot name="overlay-bl" />
-        <span v-if="progress != null" class="cardbar" aria-hidden="true"
-          ><i :style="{ width: `${Math.min(1, Math.max(0, progress)) * 100}%` }"></i
-        ></span>
       </span>
       <RouterLink
         class="txtlink"
@@ -68,12 +68,15 @@
         ><span class="covz"
           ><img
             v-if="s.cover && !coverFailed"
+            ref="coverImg"
+            :class="{ loaded: coverLoaded }"
             :src="px(s.cover, 360)"
             alt=""
             width="180"
             height="258"
             loading="lazy"
             decoding="async"
+            @load="coverLoaded = true"
             @error="coverFailed = true"
           /><span v-else class="plate" role="img" :aria-label="s.title"
             ><span class="plateframe"
@@ -97,7 +100,7 @@
 </template>
 
 <script setup>
-import { computed, ref, useSlots, watch } from 'vue'
+import { computed, onMounted, ref, useSlots, watch } from 'vue'
 import { px, prefetchSeries, prefetchChapter } from '../api.js'
 
 // The one card (card-unification): Home, Browse and Library all
@@ -109,28 +112,38 @@ import { px, prefetchSeries, prefetchChapter } from '../api.js'
 // slots; the cover then gets its own link so the controls stay
 // real, separate elements instead of nesting inside the card
 // link. meta2 renders one extra meta line under the tags;
-// unset, nothing renders. progress (0..1) draws the read
-// fraction as a hairline bar at the cover's bottom edge;
-// unset, no bar. A cover that is missing or fails to load is
-// replaced by the paper plate (M1): the series title set in
-// serif on the paper surface, framed by a hairline.
+// unset, nothing renders. A cover that is missing or fails to
+// load is replaced by the paper plate (M1): the series title
+// set in serif on the paper surface, framed by a hairline.
 const props = defineProps({
   s: { type: Object, required: true },
   to: { type: String, default: '' },
   meta2: { type: String, default: '' },
-  progress: { type: Number, default: null },
 })
 
 const slots = useSlots()
 const hasOverlays = computed(() => !!(slots['overlay-tl'] || slots['overlay-tr'] || slots['overlay-bl']))
 
 const coverFailed = ref(false)
+// Image settle: the cover fades in once it has actually loaded
+// (the .covz rule in the scoped styles). A cover served from
+// cache can finish before the load listener lands, so mount
+// and cover changes also check the element directly.
+const coverLoaded = ref(false)
+const coverImg = ref(null)
+function syncCoverLoaded() {
+  const el = coverImg.value
+  if (el && el.complete && el.naturalWidth > 0) coverLoaded.value = true
+}
+onMounted(syncCoverLoaded)
 watch(
   () => props.s.cover,
   () => {
     coverFailed.value = false
+    coverLoaded.value = false
   },
 )
+watch(coverImg, syncCoverLoaded)
 
 // Warm the target's metadata once the pointer shows intent (90ms dwell),
 // immediately on keyboard focus or tap. Click then renders from cache.
@@ -150,6 +163,44 @@ function disarm() {
 </script>
 
 <style scoped>
+/* Grid entrance (MOTION-PLAN item 2): cards fade-rise once on
+   mount, staggered by the index the grid passes inline as
+   --i (24ms per item, the delay capped at 600ms). Mount-only:
+   a CSS animation runs once per element, so re-sorts and
+   re-renders of an existing card never replay it. */
+li {
+  animation: card-in var(--dur-page) var(--ease-out) both;
+  animation-delay: min(calc(var(--i, 0) * 24ms), 600ms);
+}
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* Image settle (item 4): the cover fades in when it loads
+   instead of popping; the fixed-ratio frame means nothing
+   moves while it does. */
+.covz img {
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out);
+}
+.covz img.loaded {
+  opacity: 1;
+}
+@media (prefers-reduced-motion: reduce) {
+  li {
+    animation: none;
+  }
+  .covz img {
+    transition: none;
+    opacity: 1;
+  }
+}
 /* Overlay variant: the global .grid rules lay the card out as
    one flex link; with overlays the li stacks a cover block and
    a text link instead, and the cover zoom follows the whole
@@ -239,7 +290,7 @@ function disarm() {
   border-radius: 0;
   cursor: pointer;
   opacity: 0;
-  transition: opacity 0.15s ease;
+  transition: opacity var(--dur-micro) var(--ease-out);
 }
 .has-overlays:hover :slotted(.premove),
 .has-overlays:focus-within :slotted(.premove) {
@@ -249,23 +300,6 @@ function disarm() {
   :slotted(.premove) {
     opacity: 0.85;
   }
-}
-
-/* Progress hairline (A3): a 3px translucent-paper track at the
-   cover's bottom edge, the read fraction filled in solid
-   paper. Rendered only when a consumer passes progress. */
-.cardbar {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
-  height: 3px;
-  background: rgba(249, 248, 246, 0.35);
-}
-.cardbar i {
-  display: block;
-  height: 100%;
-  background: #f9f8f6;
 }
 
 /* Paper plate (M1) for a missing or failed cover: the paper

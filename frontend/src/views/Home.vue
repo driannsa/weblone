@@ -17,7 +17,7 @@
         <SkeletonGrid :count="10" />
       </template>
       <ul v-else class="grid">
-        <SeriesCard v-for="s in hotList" :key="s.id" :s="s" />
+        <SeriesCard v-for="(s, i) in hotList" :key="s.id" :s="s" :style="{ '--i': i }" />
       </ul>
     </section>
 
@@ -31,7 +31,7 @@
         <SkeletonGrid :count="5" />
       </template>
       <ul v-else class="grid">
-        <SeriesCard v-for="s in picks" :key="s.id" :s="s" />
+        <SeriesCard v-for="(s, i) in picks" :key="s.id" :s="s" :style="{ '--i': i }" />
       </ul>
     </section>
 
@@ -46,10 +46,11 @@
       </template>
       <ul v-else-if="updates.length" class="grid">
         <SeriesCard
-          v-for="c in updates"
+          v-for="(c, i) in updates"
           :key="c.chapter_id"
           :s="{ id: c.series_id, title: c.series_title, cover: c.cover }"
           :to="`/chapter/${c.chapter_id}`"
+          :style="{ '--i': i }"
         />
       </ul>
     </section>

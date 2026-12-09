@@ -43,7 +43,7 @@
       </div>
 
       <ul v-if="ids.length" class="grid libgrid">
-        <SeriesCard v-for="id in ids" :key="id" :s="cardOf(id)" :progress="barFraction(id)">
+        <SeriesCard v-for="(id, i) in ids" :key="id" :s="cardOf(id)" :style="{ '--i': i }">
           <template #overlay-tl>
             <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`" @click="remove(id)">
               <Icon name="xmark" :size="13" />
@@ -259,15 +259,6 @@ function resumeFigure(id) {
   const label = store.progress[id]?.label
   if (!label || label === 'Next chapter' || label === 'Last chapter') return ''
   return ` · ${label}`
-}
-
-// The progress hairline's fill fraction (A3): read / total
-// from the same counts as the pill — caught up is a full bar,
-// not started an empty track, unknown availability no bar.
-function barFraction(id) {
-  const i = infos.value[id]
-  if (!i || i.total == null || !i.total) return null
-  return i.read / i.total
 }
 
 // The card takes only what the library entry itself knows —
