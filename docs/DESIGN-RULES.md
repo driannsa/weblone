@@ -279,3 +279,10 @@ The owner extended the control family to the text inputs and selects the same da
 - **Inputs and selects are controls now.** Text/search inputs and selects (the app search, the Browse/Library filter fields, sort and per-page selects, the genre panel's filter field, the series source-policy select) use the control spec: **8px border radius**, **2.5rem (40px) height** — 2rem (32px) where a select already pairs with the small `.btn-sm` context — horizontal padding 0.75rem, 0.875rem sentence-case type, the hairline border as before, and a focus state of border `var(--fg)` under the global focus-visible outline. The app search's old borderless serif underline treatment is retired with this amendment.
 - **Panels stay square.** Dropdown panels, suggestion lists, cards and images keep radius 0; only the controls themselves round, including a control that lives inside a panel.
 - **The colour theme is unchanged** by this pass too: focus uses the existing `--fg` variable, and no colour value was altered.
+
+## Owner amendment — 2026-12-09 rail exception
+
+Later the same day the owner ordered the desktop rail/sidebar restored to its pre-unslop styling, with the unslop treatment kept ONLY on the rail's account block:
+
+- **The rail is exempt from the stage-2 label rule.** The wordmark, `.railnav` items and the rail-foot stat labels keep the original treatment (uppercase, 0.2em tracking, original sizes and row rhythm: nav rows 2.75rem min-height, 0.7rem padding). This is a deliberate owner exception, not a missed conversion — do not re-convert the rail in future passes.
+- **The account block keeps its unslop values** (the rhythm-pass spacing and the sentence-case icon-strip cells from stage 1). Everything outside the rail — tab bar, topbar, kickers, tabs, inputs — follows the stage 2/3 amendments as written.
