@@ -56,7 +56,19 @@ func NormalizeTitle(t string) string {
 var (
 	reChapNum  = regexp.MustCompile(`(?i)(?:chapter|chap|ch|episode|ep)\.?\s*(\d+(?:\.\d+)?)`)
 	reClassKey = regexp.MustCompile(`(?i)\b(oneshot|one shot|extra|special|prologue|epilogue|bonus|side story|interlude|afterword)\b`)
+	reHashNum  = regexp.MustCompile(`^#\s*(\d+(?:\.\d+)?)$`)
+	reUnitNum  = regexp.MustCompile(`^([\p{L}.]{1,12})\s+(\d+(?:\.\d+)?)$`)
+	reVolNum   = regexp.MustCompile(`(?i)^vol(?:ume)?\.?\s*\d+(?:\.\d+)?\s+(\d+(?:\.\d+)?)$`)
 )
+
+// classWords are the single-token reClassKey keywords. A unit prefix
+// that is one of these ("Special 3", "Extra 5") names a class chapter,
+// not a numbered one, so the trailing-number rule must not claim it —
+// ChapterKey's class branch owns those labels.
+var classWords = map[string]bool{
+	"oneshot": true, "extra": true, "special": true, "prologue": true,
+	"epilogue": true, "bonus": true, "interlude": true, "afterword": true,
+}
 
 // ParseChapterNumber extracts a chapter number from a raw label.
 func ParseChapterNumber(label string) *float64 {
@@ -69,6 +81,30 @@ func ParseChapterNumber(label string) *float64 {
 	trimmed := strings.TrimSpace(label)
 	if v, err := strconv.ParseFloat(trimmed, 64); err == nil {
 		return &v
+	}
+	// "# 327" / "#327"
+	if m := reHashNum.FindStringSubmatch(trimmed); m != nil {
+		if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+			return &v
+		}
+	}
+	// one unit word + number: "Round 85", "File 1011", "Log. 4",
+	// "Volume 14" — the dominant WeebCentral label shape for series
+	// whose units are not called chapters. The prefix is a single
+	// short letters/dots token with no digits; anything longer or
+	// multi-word ("The Long Night 12") stays unparseable.
+	if m := reUnitNum.FindStringSubmatch(trimmed); m != nil {
+		if !classWords[strings.ToLower(strings.Trim(m[1], "."))] {
+			if v, err := strconv.ParseFloat(m[2], 64); err == nil {
+				return &v
+			}
+		}
+	}
+	// volume-qualified: "Vol.2 7" is volume 2's chapter 7
+	if m := reVolNum.FindStringSubmatch(trimmed); m != nil {
+		if v, err := strconv.ParseFloat(m[1], 64); err == nil {
+			return &v
+		}
 	}
 	return nil
 }
