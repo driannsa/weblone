@@ -267,8 +267,10 @@
     </Transition>
 
     <!-- strip mode: vertical progress rail on the right edge.
-         Driven by the same observer state that drives ?p=
-         (maxSeen), never by scroll events. Dragging it scrubs
+         Driven by currentPage — the topmost page on screen,
+         tracked by the scroll anchor in both directions — so
+         the fill follows where the reader actually is, not
+         the furthest page ever reached. Dragging it scrubs
          through scrubStrip, so the preload window sweeps the
          pages it passes — the force-load gesture the old
          slider allowed. Decorative-plus-control: the stripbar
@@ -347,6 +349,10 @@ const chromeVisible = ref(true)
 const resumePage = ref(0)
 let chromeTimer = null
 const maxSeen = ref(0)
+// The page at the reader's current position (strip mode),
+// mirrored from the scroll anchor in updateAnchor: it moves
+// in both directions, unlike maxSeen. Drives the progress rail.
+const currentPage = ref(0)
 
 const isMobileView = () => window.matchMedia('(max-width: 43.99rem)').matches
 
@@ -519,10 +525,12 @@ function updateAnchor() {
     const top = pageContentTop(img)
     if (top + img.getBoundingClientRect().height > st + 1) {
       anchor = { i, off: st - top }
+      currentPage.value = i
       return
     }
   }
   anchor = { i: stripEls.length - 1, off: 0 }
+  currentPage.value = anchor.i
 }
 function restoreAnchor(changedIdx) {
   if (!anchor || changedIdx >= anchor.i) return
@@ -710,6 +718,7 @@ async function initStrip() {
   queuedIdx.clear()
   counted.clear()
   maxSeen.value = resumePage.value
+  currentPage.value = resumePage.value
   if (seenObserver) {
     seenObserver.disconnect()
     seenObserver = null
@@ -819,6 +828,7 @@ async function load() {
   pageIdx.value = 0
   resumePage.value = 0
   maxSeen.value = 0
+  currentPage.value = 0
   followedP = null
   anchor = null
   advancedOnce = false
@@ -866,6 +876,9 @@ function dirPrev() {
 }
 
 function scrubStrip(i) {
+  // The rail settles on the scrubbed-to page the moment the
+  // drag ends, before the scroll itself settles.
+  currentPage.value = i
   const els = document.querySelectorAll('.reader img.page')
   if (els[i]) els[i].scrollIntoView({ block: 'start' })
   // The preload window follows the jump (item 4).
@@ -874,15 +887,17 @@ function scrubStrip(i) {
 }
 
 // ---- strip progress rail ----
-// Fill = furthest page reached (maxSeen, the same state that
-// drives ?p=) over the chapter length. While dragging, the
-// fill follows the pointer instead, and every move scrubs —
-// so a drag across the rail sweeps fillWindow across the
-// chapter and force-loads the pages it passes, exactly like
-// dragging the old stripbar slider did.
+// Fill = the reader's current page (currentPage) over the
+// chapter length, so it tracks scrolling in both directions.
+// (maxSeen still drives progress saving and ?p=; it only
+// ever grows, which is why the rail no longer reads it.)
+// While dragging, the fill follows the pointer instead, and
+// every move scrubs — so a drag across the rail sweeps
+// fillWindow across the chapter and force-loads the pages
+// it passes, exactly like dragging the old stripbar slider did.
 const railDragFrac = ref(null)
 const railPct = computed(() => {
-  const f = railDragFrac.value ?? (total.value ? (maxSeen.value + 1) / total.value : 0)
+  const f = railDragFrac.value ?? (total.value ? (currentPage.value + 1) / total.value : 0)
   return Math.min(100, Math.max(0, f * 100))
 })
 function railFraction(e) {
