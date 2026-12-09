@@ -130,13 +130,10 @@ type chapterReadOut struct {
 	Variants []variantOut `json:"variants,omitempty"`
 }
 
-// pageDimsFor builds the PageDims array for a page list. The
-// chapter pipeline never holds page bytes at assembly time —
-// variant validation (probeOne) is HEAD / 1-byte ranged GETs —
-// so there is nothing to DecodeConfig without inventing a second
-// download per page. Entries stay nil until a real dims source
-// exists; the field is live end to end and the reader already
-// reserves boxes for any non-nil entry it receives.
+// pageDimsFor builds the all-unknown PageDims array for a page
+// list (every entry nil). Server.pageDims (pagedims.go) is the
+// resolving version used on the read path: it fills entries from
+// the probe cache / persistent dims cache / a bounded probe pass.
 func pageDimsFor(pages []string) []*[2]int {
 	return make([]*[2]int, len(pages))
 }
@@ -796,8 +793,9 @@ func (s *Server) readChapterVariants(ctx context.Context, ch *store.ChapterRow) 
 var probeClient = &http.Client{Timeout: 3 * time.Second}
 
 // probeVariant checks the first, middle and last page URLs of a
-// variant (HEAD, falling back to a 1-byte ranged GET when HEAD is
-// not supported). Two or more failures out of three condemn the
+// variant (probePage: a ranged GET for the page's first chunk,
+// falling back to HEAD / a 1-byte ranged GET when that fails —
+// see pagedims.go). Two or more failures out of three condemn the
 // variant. Results are cached for 5 minutes in sync_state under
 // entity "variant_probe", so a hot chapter does not re-probe on
 // every read. A single-page chapter probes that page once and
@@ -825,7 +823,7 @@ func (s *Server) probeVariant(ctx context.Context, v *store.VariantRow, pages []
 		wg.Add(1)
 		go func(u string) {
 			defer wg.Done()
-			if !probeOne(ctx, u) {
+			if ok, _ := s.probePageCached(ctx, u); !ok {
 				mu.Lock()
 				fails++
 				mu.Unlock()
@@ -844,33 +842,6 @@ func (s *Server) probeVariant(ctx context.Context, v *store.VariantRow, pages []
 		s.store.SetSync("variant_probe", v.ID, fmt.Errorf("page probe failed (%d/%d)", fails, len(targets)))
 	}
 	return ok
-}
-
-func probeOne(ctx context.Context, u string) bool {
-	req, err := http.NewRequestWithContext(ctx, http.MethodHead, u, nil)
-	if err != nil {
-		return false
-	}
-	resp, err := probeClient.Do(req)
-	if err == nil {
-		resp.Body.Close()
-		if resp.StatusCode == http.StatusMethodNotAllowed || resp.StatusCode == http.StatusNotImplemented {
-			// HEAD unsupported: fall through to the ranged GET.
-		} else {
-			return resp.StatusCode >= 200 && resp.StatusCode < 400
-		}
-	}
-	req, err = http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
-	if err != nil {
-		return false
-	}
-	req.Header.Set("Range", "bytes=0-0")
-	resp, err = probeClient.Do(req)
-	if err != nil {
-		return false
-	}
-	resp.Body.Close()
-	return resp.StatusCode >= 200 && resp.StatusCode < 400
 }
 
 func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, error) {
@@ -925,7 +896,7 @@ func (s *Server) svcChapter(ctx context.Context, id string) (*chapterReadOut, er
 		return nil, err
 	}
 	return &chapterReadOut{
-		ID: ch.ID, Pages: ch.Pages, PageDims: pageDimsFor(ch.Pages), SeriesID: ch.SeriesID,
+		ID: ch.ID, Pages: ch.Pages, PageDims: s.pageDims(ctx, ch.ID, ch.Pages), SeriesID: ch.SeriesID,
 		PrevID: ch.PrevID, NextID: ch.NextID, Label: ch.Label,
 	}, nil
 }
@@ -958,10 +929,10 @@ func (s *Server) readVariant(ctx context.Context, v *store.VariantRow) (out *cha
 	}
 	ch, err := s.store.GetChapter(v.ChapterID)
 	if err != nil {
-		return &chapterReadOut{ID: v.ID, ChapterID: v.ChapterID, Pages: pages, PageDims: pageDimsFor(pages), Label: v.Label}, nil
+		return &chapterReadOut{ID: v.ID, ChapterID: v.ChapterID, Pages: pages, PageDims: s.pageDims(ctx, v.ID, pages), Label: v.Label}, nil
 	}
 	out = &chapterReadOut{
-		ID: v.ID, ChapterID: ch.ID, Pages: pages, PageDims: pageDimsFor(pages), SeriesID: ch.SeriesID, Label: v.Label,
+		ID: v.ID, ChapterID: ch.ID, Pages: pages, PageDims: s.pageDims(ctx, v.ID, pages), SeriesID: ch.SeriesID, Label: v.Label,
 	}
 	// neighbors in reading order by sort_key (list order is newest-first):
 	// prev = greatest sort_key below current, next = smallest above.
