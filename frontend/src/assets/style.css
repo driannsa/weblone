@@ -117,6 +117,23 @@ h3 {
 .mono {
   font-family: 'JetBrains Mono', ui-monospace, monospace;
 }
+/* Figures sit on tabular numerals wherever counts and meta
+   render them — result counts, chapter-row meta, the rail and
+   hero stats, card meta — so columns of numbers hold still
+   (unslop stage 2). On the mono faces this is belt and braces;
+   on the serif and sans faces it is the real fix. */
+.railfoot .rf-stats b,
+.hero .stats b,
+.grid .m,
+.row .time,
+.row .idx,
+.kicker .count,
+.pager-top .count,
+.pginfo,
+.pcount,
+ol.chapters a .idx {
+  font-variant-numeric: tabular-nums;
+}
 
 /* header */
 .site-header {
@@ -136,12 +153,11 @@ h3 {
   flex-wrap: wrap;
 }
 .logo {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 1.05rem;
-  letter-spacing: 0.14em;
+  letter-spacing: 0.01em;
   color: var(--text);
   text-decoration: none;
-  text-transform: uppercase;
   display: inline-flex;
   align-items: center;
   gap: 0.55rem;
@@ -324,8 +340,7 @@ h3 {
 .hero .stats span {
   font-size: 0.78rem;
   color: var(--faint);
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.01em;
 }
 
 /* sections */
@@ -346,10 +361,9 @@ h3 {
 }
 .kicker .tag {
   font-family: 'JetBrains Mono', monospace;
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   color: var(--accent);
-  text-transform: uppercase;
-  letter-spacing: 0.12em;
+  letter-spacing: 0.01em;
   border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent);
   padding: 0.2rem 0.6rem;
   border-radius: 0;
@@ -379,7 +393,7 @@ h3 {
   padding: 0.5rem 1.1rem;
   min-height: 2.5rem;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 0.88rem;
   border-radius: 8px;
   cursor: pointer;
@@ -507,10 +521,9 @@ ol.rows a.row:hover {
   padding: 0;
 }
 .filters legend {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 0.82rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.01em;
   color: var(--muted);
   margin-bottom: 0.7rem;
 }
@@ -553,10 +566,9 @@ ol.rows a.row:hover {
   align-items: end;
 }
 .frow label {
-  font-weight: 600;
+  font-weight: 500;
   font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  letter-spacing: 0.01em;
   color: var(--muted);
   display: flex;
   flex-direction: column;
@@ -642,8 +654,8 @@ ol.rows a.row:hover {
 }
 .tags li {
   font-size: 0.76rem;
-  font-weight: 600;
-  letter-spacing: 0.04em;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   border: 1px solid var(--line);
   padding: 0.3rem 0.75rem;
   border-radius: 0;
@@ -700,7 +712,7 @@ ol.rows a.row:hover {
   color: var(--muted);
   border: 1px solid var(--line);
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 0.8rem;
   padding: 0.4rem 0.9rem;
   min-height: 2.5rem;
@@ -767,7 +779,7 @@ details.settings {
   margin: 1rem 0;
 }
 details.settings summary {
-  font-weight: 700;
+  font-weight: 500;
   font-size: 0.9rem;
   cursor: pointer;
   padding: 0.9rem 1.1rem;
@@ -799,10 +811,9 @@ details.settings fieldset {
   padding: 0;
 }
 details.settings legend {
-  font-weight: 600;
+  font-weight: 500;
   font-size: 0.78rem;
-  text-transform: uppercase;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.01em;
   color: var(--muted);
   margin-bottom: 0.55rem;
 }
@@ -930,10 +941,9 @@ details.settings legend {
   text-align: center;
 }
 .pageplate-label {
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: #8a8f98;
 }
 .pageplate-title {
@@ -1009,9 +1019,8 @@ details.settings legend {
   gap: 0.7rem;
 }
 .endcard .endhint {
-  font-size: 0.72rem;
-  letter-spacing: 0.18em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
   color: #8a8f98;
 }
 .rnav {
@@ -1258,11 +1267,10 @@ details.settings legend {
 /* enriched cards */
 .grid .m .type {
   font-style: normal;
-  font-weight: 700;
+  font-weight: 500;
   color: var(--accent);
-  font-size: 0.72rem;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
 }
 .tagrow {
   display: flex;
@@ -1335,7 +1343,7 @@ details.settings legend {
   min-height: 2.9rem;
   padding: 0.55rem 1.1rem;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 0.9rem;
   background: var(--surface-2);
   color: var(--text);
@@ -1429,9 +1437,8 @@ details.settings legend {
 }
 .dd-item .gstate {
   font-size: 0.75rem;
-  font-weight: 700;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 500;
+  letter-spacing: 0.01em;
 }
 .dd-foot {
   display: flex;
@@ -1460,9 +1467,8 @@ details.settings legend {
   align-items: center;
   gap: 0.45rem;
   font-size: 0.78rem;
-  font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   color: var(--muted);
 }
 .perpage select {
@@ -1490,7 +1496,7 @@ details.settings legend {
   min-height: 2.6rem;
   padding: 0.3rem 0.6rem;
   font: inherit;
-  font-weight: 600;
+  font-weight: 500;
   font-size: 0.88rem;
   color: var(--muted);
   background: var(--surface-2);
@@ -1590,9 +1596,9 @@ details.settings legend {
     padding: 0.55rem 0 0.45rem;
     color: var(--faint);
     text-decoration: none;
-    font-size: 0.68rem;
-    font-weight: 600;
-    letter-spacing: 0.04em;
+    font-size: 0.75rem;
+    font-weight: 500;
+    letter-spacing: 0.01em;
     min-height: 3.4rem;
     justify-content: center;
   }
@@ -2033,9 +2039,11 @@ details.settings legend {
 
 /* ============================================================
    EDITORIAL RAIL SHELL (2026-10-26) — Layout A, Editorial style.
-   Serif rest-weight headings, uppercase tracked labels, hairline
-   rules, square corners, monochrome ink on cream (light) / cream
-   on ink (dark). Theme toggle = the existing data-theme system.
+   Serif rest-weight headings, sentence-case labels (uppercase
+   tracked labels retired by the 2026-12-09 unslop stage-2
+   amendment), hairline rules, square corners, monochrome ink
+   on cream (light) / cream on ink (dark). Theme toggle = the
+   existing data-theme system.
    ============================================================ */
 h1,
 h2,
@@ -2053,8 +2061,8 @@ h3,
 }
 .kicker .tag {
   font-family: inherit;
-  font-size: 0.66rem;
-  letter-spacing: 0.2em;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
   color: var(--faint);
   border: 0;
   padding: 0;
@@ -2069,9 +2077,8 @@ h3,
 }
 .tabs button {
   border-radius: 0;
-  text-transform: uppercase;
-  letter-spacing: 0.14em;
-  font-size: 0.74rem;
+  letter-spacing: 0.01em;
+  font-size: 0.75rem;
 }
 .tabs button[aria-selected='true'] {
   background: transparent;
@@ -2241,9 +2248,8 @@ h3,
   flex-direction: column;
 }
 .railnav a {
-  font-size: 0.7rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
   color: var(--muted);
   text-decoration: none;
   padding: 0.75rem 0;
@@ -2281,9 +2287,8 @@ h3,
   line-height: 1.15;
 }
 .railfoot .rf-stats span {
-  font-size: 0.62rem;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
   color: var(--faint);
 }
 /* Account block (components/AccountRow.vue, R3): an identity
@@ -2475,7 +2480,7 @@ h3,
 }
 .logo {
   font-size: 1.02rem;
-  letter-spacing: 0.3em;
+  letter-spacing: 0.01em;
   font-weight: 400;
 }
 .tabbar a .ti {
@@ -2485,9 +2490,8 @@ h3,
   letter-spacing: 0;
 }
 .tabbar a {
-  text-transform: uppercase;
-  letter-spacing: 0.18em;
-  font-size: 0.6rem;
+  letter-spacing: 0.01em;
+  font-size: 0.75rem;
 }
 .tabbar a[aria-current='page'] {
   color: var(--text);
