@@ -286,3 +286,13 @@ Later the same day the owner ordered the desktop rail/sidebar restored to its pr
 
 - **The rail is exempt from the stage-2 label rule.** The wordmark, `.railnav` items and the rail-foot stat labels keep the original treatment (uppercase, 0.2em tracking, original sizes and row rhythm: nav rows 2.75rem min-height, 0.7rem padding). This is a deliberate owner exception, not a missed conversion — do not re-convert the rail in future passes.
 - **The account block keeps its unslop values** (the rhythm-pass spacing and the sentence-case icon-strip cells from stage 1). Everything outside the rail — tab bar, topbar, kickers, tabs, inputs — follows the stage 2/3 amendments as written.
+
+## Owner amendment — 2026-12-09 Library unslop pass
+
+A Library-scoped tidy-up the same day, bringing the Library's controls onto the exact control-family spec the earlier stages set:
+
+- **Segmented controls match the standard control size.** `.seg button` is 2.5rem (40px) min-height with 0 1rem padding — the same box as `.btn` — and the `.seg` row gap is 0.5rem, so the Library filter row no longer renders taller than the sort/search row above it. The segmented pressed state has a single owning rule (the ink `var(--fg)` / `var(--bg)` one); the older shadowed accent-based declarations are removed, with no change to the rendered pressed state.
+- **Form-row label gap is on the grid.** `.frow label` stacks its caption and field with a 0.25rem (4px) gap.
+- **State blocks follow the caps.** The StateBlock title is weight 500 like everything else, its message uses the `--muted` token instead of an opacity fade, and its spacing sits on the 0.25rem grid (0.25rem message offset, 1rem above the action button). The error title keeps its accent colour.
+- **The card remove button is a small control.** The Library card's remove (×) hit box is 2rem × 2rem like `.btn-sm`, with a 15px icon; it keeps its square corners, hairline border and hover/focus reveal.
+- **The colour theme is unchanged** by this pass too: no colour value was altered, and the Library progress pill, Resume chip and cover dimming stand as the owner set them.

@@ -46,7 +46,7 @@
         <SeriesCard v-for="(id, i) in ids" :key="id" :s="cardOf(id)" :style="{ '--i': i }">
           <template #overlay-tl>
             <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`" @click="remove(id)">
-              <Icon name="xmark" :size="13" />
+              <Icon name="xmark" :size="15" />
             </button>
           </template>
           <template v-if="store.progress[id]" #overlay-bl>
