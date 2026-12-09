@@ -36,10 +36,10 @@
     <div id="filters-panel" class="filters-collapse" :class="{ open: filtersOpen }">
       <div class="filters-inner">
         <form class="filters" aria-label="Filter manga" @submit.prevent="apply">
-          <div class="frow" style="margin-bottom: 1.1rem">
+          <div class="frow" style="margin-bottom: 1rem">
             <label class="grow"
               >Search text
-              <input type="search" v-model="text" placeholder="Title…" autocomplete="off" spellcheck="false"
+              <input type="search" v-model="text" placeholder="Title" autocomplete="off" spellcheck="false"
             /></label>
             <label
               >Sort by
@@ -73,7 +73,7 @@
                 <input
                   type="search"
                   v-model="genreQ"
-                  placeholder="Filter genres…"
+                  placeholder="Filter genres"
                   aria-label="Filter genres"
                   autocomplete="off"
                 />

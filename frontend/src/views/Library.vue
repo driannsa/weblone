@@ -22,7 +22,7 @@
             <input
               v-model="query"
               type="search"
-              placeholder="Filter by title…"
+              placeholder="Filter by title"
               autocomplete="off"
               spellcheck="false"
               aria-label="Filter library by title"
@@ -319,8 +319,8 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: end;
-  gap: 0.8rem 1.4rem;
-  margin-bottom: 1.1rem;
+  gap: 0.75rem 1.5rem;
+  margin-bottom: 1rem;
 }
 .lib-controls .frow {
   flex: 1 1 20rem;

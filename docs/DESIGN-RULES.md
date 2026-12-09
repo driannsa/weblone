@@ -254,3 +254,12 @@ QUICK COLOR REFERENCE:
   --surface-ink-band: #1c1c1c;
 }
 ```
+
+## Owner amendments — 2026-12-09 unslop pass
+
+Recorded so future work does not "fix" these back:
+
+- **Buttons and controls** no longer follow the no-radius and uppercase-label rules above. They use an **8px border radius** and **sentence-case labels at weight 500** (standard button 0.875rem, small 0.8125rem, letter-spacing 0.01em). This covers `.btn` and the whole control family (chips, segmented controls, dropdown and pagination buttons, the filters toggle, theme and zen buttons, the account icon strip).
+- The no-radius and uppercase-label rules **still apply** to cards, inputs, images and layout, and the serif kicker / section-label system (12px uppercase, 0.2em tracking, never bold) is unchanged — it applies to labels, not controls.
+- **The colour theme is unchanged.** No colour value was altered by the pass; the ink/paper/graphite/mauve palette and every surface assignment stand as written above.
+- The Hairline Card hover image scale is retired: covers now sit still on hover. The rest of the card treatment (hairline deepening, whitespace, no shadow) stands.

@@ -155,11 +155,11 @@
       <Transition name="zfade">
         <nav v-if="zenMode && chromeVisible" class="zen-bottom" aria-label="Chapter navigation">
           <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
-            ><Icon name="nav-arrow-left" /> Prev ch.</RouterLink
+            ><Icon name="nav-arrow-left" /> Prev ch</RouterLink
           >
-          <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch.</button>
-          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. <Icon name="nav-arrow-right" /></RouterLink>
-          <button v-else class="btn btn-sm" disabled>Next ch.</button>
+          <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch</button>
+          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch <Icon name="nav-arrow-right" /></RouterLink>
+          <button v-else class="btn btn-sm" disabled>Next ch</button>
         </nav>
       </Transition>
       <div v-if="!zenMode" class="pagebar" role="status">
@@ -222,9 +222,9 @@
         <span class="endlabel">End of {{ ch.label }}</span>
         <div class="endnav">
           <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
-            ><Icon name="nav-arrow-left" /> Prev ch.</RouterLink
+            ><Icon name="nav-arrow-left" /> Prev ch</RouterLink
           >
-          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. <Icon name="nav-arrow-right" /></RouterLink>
+          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch <Icon name="nav-arrow-right" /></RouterLink>
         </div>
         <span v-if="ch.next_id" class="endhint">Keep scrolling to continue</span>
       </div>
@@ -247,11 +247,11 @@
     <Transition name="zfade">
       <nav v-if="store.readMode === 'strip' && zenMode && chromeVisible" class="zen-bottom szen" aria-label="Chapter navigation">
         <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
-          ><Icon name="nav-arrow-left" /> Prev ch.</RouterLink
+          ><Icon name="nav-arrow-left" /> Prev ch</RouterLink
         >
-        <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch.</button>
-        <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. <Icon name="nav-arrow-right" /></RouterLink>
-        <button v-else class="btn btn-sm" disabled>Next ch.</button>
+        <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch</button>
+        <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch <Icon name="nav-arrow-right" /></RouterLink>
+        <button v-else class="btn btn-sm" disabled>Next ch</button>
       </nav>
     </Transition>
 

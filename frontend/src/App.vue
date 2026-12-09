@@ -62,7 +62,7 @@
                 type="search"
                 id="q"
                 v-model="q"
-                placeholder="Search manga titles…"
+                placeholder="Search titles"
                 enterkeyhint="search"
                 spellcheck="false"
                 role="combobox"
