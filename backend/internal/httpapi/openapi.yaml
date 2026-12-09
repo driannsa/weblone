@@ -544,6 +544,15 @@ components:
         id: { type: string }
         chapter_id: { type: string }
         pages: { type: array, items: { type: string } }
+        pageDims:
+          type: array
+          description: '[width, height] per page, parallel to pages; null where the dimensions are unknown. The reader reserves each strip page box from its entry.'
+          items:
+            nullable: true
+            type: array
+            items: { type: integer }
+            minItems: 2
+            maxItems: 2
         series_id: { type: string }
         prev_id: { type: string }
         next_id: { type: string }

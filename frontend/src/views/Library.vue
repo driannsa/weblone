@@ -50,7 +50,7 @@
             </button>
           </template>
           <template v-if="store.progress[id]" #overlay-bl>
-            <RouterLink class="presume" :to="`/chapter/${store.progress[id].chapterId}`">Resume</RouterLink>
+            <RouterLink class="presume" :to="`/chapter/${store.progress[id].chapterId}`">Resume{{ resumeFigure(id) }}</RouterLink>
           </template>
           <template v-if="pill(id)" #overlay-tr>
             <span class="ppill">{{ pill(id) }}</span>
@@ -239,6 +239,17 @@ function pill(id) {
   if (!i || i.total == null) return ''
   if (i.state === 'caught') return `✓ ${i.total}`
   return `${i.read} / ${i.total}`
+}
+
+// The Resume chip carries its figure when the progress entry
+// knows a real chapter label ("Resume · Chapter 12"). The
+// generic 'Next chapter' / 'Last chapter' placeholders the
+// progress writers store add nothing, so the chip stays plain
+// for them — and a label is never fabricated.
+function resumeFigure(id) {
+  const label = store.progress[id]?.label
+  if (!label || label === 'Next chapter' || label === 'Last chapter') return ''
+  return ` · ${label}`
 }
 
 // The progress hairline's fill fraction (A3): read / total
