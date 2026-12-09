@@ -46,14 +46,16 @@
         <SeriesCard v-for="id in ids" :key="id" :s="cardOf(id)" :progress="barFraction(id)">
           <template #overlay-tl>
             <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`" @click="remove(id)">
-              ×
+              <Icon name="xmark" :size="13" />
             </button>
           </template>
           <template v-if="store.progress[id]" #overlay-bl>
             <RouterLink class="presume" :to="`/chapter/${store.progress[id].chapterId}`">Resume{{ resumeFigure(id) }}</RouterLink>
           </template>
           <template v-if="pill(id)" #overlay-tr>
-            <span class="ppill">{{ pill(id) }}</span>
+            <span class="ppill"
+              ><Icon v-if="pillCaught(id)" name="check" :size="12" style="margin-right: 0.3em" />{{ pill(id) }}</span
+            >
           </template>
         </SeriesCard>
       </ul>
@@ -70,7 +72,7 @@
       v-else
       kind="empty"
       title="Your library is empty"
-      message="Open any series and hit ＋ Bookmark to keep it here."
+      message="Open any series and hit Bookmark to keep it here."
     />
   </section>
 </template>
@@ -78,6 +80,7 @@
 <script setup>
 import { computed, onMounted, ref, watch } from 'vue'
 import { store } from '../store.js'
+import Icon from '../components/Icon.vue'
 import StateBlock from '../components/StateBlock.vue'
 import SeriesCard from '../components/SeriesCard.vue'
 import { libraryAvailability } from '../api.js'
@@ -237,8 +240,14 @@ const infos = computed(() => {
 function pill(id) {
   const i = infos.value[id]
   if (!i || i.total == null) return ''
-  if (i.state === 'caught') return `✓ ${i.total}`
+  if (i.state === 'caught') return `${i.total}`
   return `${i.read} / ${i.total}`
+}
+
+// Caught-up pills carry a check icon next to the total.
+function pillCaught(id) {
+  const i = infos.value[id]
+  return !!i && i.total != null && i.state === 'caught'
 }
 
 // The Resume chip carries its figure when the progress entry

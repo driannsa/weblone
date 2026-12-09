@@ -6,15 +6,6 @@
       <span v-if="!loading && !error" class="count" role="status">
         {{ results.length }} result{{ results.length === 1 ? '' : 's' }}
       </span>
-      <button
-        class="btn btn-ghost btn-sm surprise"
-        type="button"
-        :disabled="rolling || loading"
-        @click="surprise"
-        title="Open a random title"
-      >
-        {{ rolling ? 'Rolling…' : '🎲 Surprise me' }}
-      </button>
     </div>
 
     <div class="filters-toggle-row">
@@ -27,7 +18,18 @@
       >
         <span>Filters</span>
         <span v-if="activeCount" class="fcount">{{ activeCount }} active</span>
-        <span class="chev" aria-hidden="true">▾</span>
+        <span class="chev" aria-hidden="true"><Icon name="nav-arrow-down" :size="14" /></span>
+      </button>
+      <button
+        class="btn btn-ghost btn-sm surprise"
+        :class="{ rolling }"
+        type="button"
+        :disabled="rolling || loading"
+        @click="surprise"
+        aria-label="Surprise me"
+        title="Surprise me"
+      >
+        <Icon name="dice-five" />
       </button>
     </div>
 
@@ -65,7 +67,7 @@
                 :aria-expanded="genreOpen"
               >
                 <span>{{ genreLabel }}</span>
-                <span class="chev" aria-hidden="true">▾</span>
+                <span class="chev" aria-hidden="true"><Icon name="nav-arrow-down" :size="14" /></span>
               </button>
               <div v-if="genreOpen" class="dd-panel">
                 <input
@@ -192,7 +194,9 @@
           <SeriesCard v-for="s in paged" :key="s.id" :s="s" />
         </ul>
         <nav v-if="pageCount > 1" class="pager" aria-label="Result pages">
-          <button class="btn btn-ghost btn-sm" :disabled="page <= 1" @click="goPage(page - 1)">← Prev</button>
+          <button class="btn btn-ghost btn-sm" :disabled="page <= 1" @click="goPage(page - 1)">
+            <Icon name="nav-arrow-left" /> Prev
+          </button>
           <button
             v-for="p in pageNums"
             :key="p"
@@ -203,7 +207,9 @@
           >
             {{ p }}
           </button>
-          <button class="btn btn-ghost btn-sm" :disabled="page >= pageCount" @click="goPage(page + 1)">Next →</button>
+          <button class="btn btn-ghost btn-sm" :disabled="page >= pageCount" @click="goPage(page + 1)">
+            Next <Icon name="nav-arrow-right" />
+          </button>
         </nav>
       </template>
       <StateBlock
@@ -223,6 +229,7 @@ import { ref, computed, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { browse, genres } from '../api.js'
 import { store } from '../store.js'
+import Icon from '../components/Icon.vue'
 import SeriesCard from '../components/SeriesCard.vue'
 import StateBlock from '../components/StateBlock.vue'
 import SkeletonGrid from '../components/SkeletonGrid.vue'
