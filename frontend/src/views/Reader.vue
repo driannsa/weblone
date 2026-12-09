@@ -772,10 +772,23 @@ function resumeStrip() {
 // replaceState rewrites the hash with no navigation at all —
 // nothing scrolls, no route watcher fires.
 let followedP = null
+// The current ?p= lives in location.hash, NOT route.query:
+// followPage writes it via replaceState, which the router
+// never sees, so route.query keeps whatever value the last
+// real navigation carried. Both readers below parse the hash.
+function hashPageParam() {
+  const qs = window.location.hash.split('?')[1] || ''
+  return new URLSearchParams(qs).get('p')
+}
+function urlPageIdx() {
+  const n = Number(hashPageParam())
+  if (!Number.isInteger(n) || n < 1) return -1
+  return n - 1
+}
 function followPage(idx) {
   if (!ch.value || route.params.id !== props.id) return
   const p = String(idx + 1)
-  if (route.query.p === p || followedP === p) return
+  if (hashPageParam() === p || followedP === p) return
   followedP = p
   const [path, qs] = window.location.hash.slice(1).split('?')
   const params = new URLSearchParams(qs || '')
