@@ -5,7 +5,7 @@
       <div class="kicker">
         <span class="tag">Trending</span>
         <h2 id="hot-h">Hot series</h2>
-        <RouterLink class="more" to="/browse?sort=Popularity">More &rarr;</RouterLink>
+        <RouterLink class="more" to="/browse?sort=Popularity">More <Icon name="nav-arrow-right" /></RouterLink>
       </div>
       <div class="tabs" role="tablist" aria-label="Hot series time range">
         <button v-for="t in tabs" :key="t[0]" role="tab" :aria-selected="sort === t[0]" @click="goSort(t[0])">
@@ -60,6 +60,7 @@
 import { ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { hot, latest, bestPicks } from '../api.js'
+import Icon from '../components/Icon.vue'
 import SeriesCard from '../components/SeriesCard.vue'
 import StateBlock from '../components/StateBlock.vue'
 import SkeletonGrid from '../components/SkeletonGrid.vue'

@@ -1,12 +1,17 @@
 <template>
   <div v-if="error" class="error" role="alert">
     <template v-if="errorMsg"
-      >{{ errorMsg }}<a v-if="errLink" :href="errLink" target="_blank" rel="noopener"> Open it there ↗</a></template
+      >{{ errorMsg
+      }}<a v-if="errLink" :href="errLink" target="_blank" rel="noopener">
+        Open it there <Icon name="arrow-up-right" :size="14" /></a
+      ></template
     >
     <template v-else>Could not load. Check your connection and try again.</template>
   </div>
   <template v-else-if="ch">
-    <RouterLink class="back" :to="`/series/${ch.series_id}`"> &larr; {{ ch.label || 'Chapters' }} </RouterLink>
+    <RouterLink class="back" :to="`/series/${ch.series_id}`">
+      <Icon name="nav-arrow-left" /> {{ ch.label || 'Chapters' }}
+    </RouterLink>
     <h1 class="vh">{{ ch.label || 'Chapter' }}</h1>
 
     <details class="settings">
@@ -137,24 +142,30 @@
       <button class="tapzone right" type="button" aria-label="Next page" @click="dirNext"></button>
       <Transition name="zfade">
         <div v-if="zenMode && chromeVisible" class="zen-top">
-          <RouterLink class="zbtn" :to="`/series/${ch.series_id}`" aria-label="Back to series">&larr;</RouterLink>
+          <RouterLink class="zbtn" :to="`/series/${ch.series_id}`" aria-label="Back to series"
+            ><Icon name="nav-arrow-left"
+          /></RouterLink>
           <span class="ztitle">{{ ch.label }}</span>
           <span class="zcount mono">{{ pageIdx + 1 }} / {{ total }}</span>
-          <button class="zbtn" type="button" @click="exitZen" aria-label="Exit fullscreen">&#215;</button>
+          <button class="zbtn" type="button" @click="exitZen" aria-label="Exit fullscreen">
+            <Icon name="xmark" />
+          </button>
         </div>
       </Transition>
       <Transition name="zfade">
         <nav v-if="zenMode && chromeVisible" class="zen-bottom" aria-label="Chapter navigation">
           <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
-            >&larr; Prev ch.</RouterLink
+            ><Icon name="nav-arrow-left" /> Prev ch.</RouterLink
           >
           <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch.</button>
-          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. &rarr;</RouterLink>
+          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. <Icon name="nav-arrow-right" /></RouterLink>
           <button v-else class="btn btn-sm" disabled>Next ch.</button>
         </nav>
       </Transition>
       <div v-if="!zenMode" class="pagebar" role="status">
-        <button class="btn btn-ghost btn-sm" :disabled="pageIdx <= 0" @click="prevPage">←</button>
+        <button class="btn btn-ghost btn-sm" :disabled="pageIdx <= 0" @click="prevPage" aria-label="Previous page">
+          <Icon name="nav-arrow-left" />
+        </button>
         <span class="mono">{{ pageIdx + 1 }} / {{ total }}</span>
         <input
           class="scrub"
@@ -166,7 +177,14 @@
           aria-label="Jump to page"
           @input="pageIdx = Number($event.target.value)"
         />
-        <button class="btn btn-ghost btn-sm" :disabled="pageIdx >= total - 1" @click="nextPage">→</button>
+        <button
+          class="btn btn-ghost btn-sm"
+          :disabled="pageIdx >= total - 1"
+          @click="nextPage"
+          aria-label="Next page"
+        >
+          <Icon name="nav-arrow-right" />
+        </button>
       </div>
     </div>
 
@@ -204,9 +222,9 @@
         <span class="endlabel">End of {{ ch.label }}</span>
         <div class="endnav">
           <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
-            >&larr; Prev ch.</RouterLink
+            ><Icon name="nav-arrow-left" /> Prev ch.</RouterLink
           >
-          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. &rarr;</RouterLink>
+          <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. <Icon name="nav-arrow-right" /></RouterLink>
         </div>
         <span v-if="ch.next_id" class="endhint">Keep scrolling to continue</span>
       </div>
@@ -216,19 +234,23 @@
          strip, where absolute bars would stay with page 1) -->
     <Transition name="zfade">
       <div v-if="store.readMode === 'strip' && zenMode && chromeVisible" class="zen-top szen">
-        <RouterLink class="zbtn" :to="`/series/${ch.series_id}`" aria-label="Back to series">&larr;</RouterLink>
+        <RouterLink class="zbtn" :to="`/series/${ch.series_id}`" aria-label="Back to series"
+          ><Icon name="nav-arrow-left"
+        /></RouterLink>
         <span class="ztitle">{{ ch.label }}</span>
         <span class="zcount mono">{{ maxSeen + 1 }} / {{ total }}</span>
-        <button class="zbtn" type="button" @click="exitZen" aria-label="Exit fullscreen">&#215;</button>
+        <button class="zbtn" type="button" @click="exitZen" aria-label="Exit fullscreen">
+          <Icon name="xmark" />
+        </button>
       </div>
     </Transition>
     <Transition name="zfade">
       <nav v-if="store.readMode === 'strip' && zenMode && chromeVisible" class="zen-bottom szen" aria-label="Chapter navigation">
         <RouterLink v-if="ch.prev_id" class="btn btn-ghost btn-sm" :to="`/chapter/${ch.prev_id}`"
-          >&larr; Prev ch.</RouterLink
+          ><Icon name="nav-arrow-left" /> Prev ch.</RouterLink
         >
         <button v-else class="btn btn-ghost btn-sm" disabled>Prev ch.</button>
-        <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. &rarr;</RouterLink>
+        <RouterLink v-if="ch.next_id" class="btn btn-sm" :to="`/chapter/${ch.next_id}`">Next ch. <Icon name="nav-arrow-right" /></RouterLink>
         <button v-else class="btn btn-sm" disabled>Next ch.</button>
       </nav>
     </Transition>
@@ -256,9 +278,9 @@
 
     <nav class="rnav" aria-label="Chapter navigation">
       <div class="wrap">
-        <RouterLink v-if="ch.prev_id" class="btn btn-ghost" :to="`/chapter/${ch.prev_id}`">&larr; Prev</RouterLink>
+        <RouterLink v-if="ch.prev_id" class="btn btn-ghost" :to="`/chapter/${ch.prev_id}`"><Icon name="nav-arrow-left" /> Prev</RouterLink>
         <button v-else class="btn btn-ghost" disabled>Prev</button>
-        <RouterLink v-if="ch.next_id" class="btn" :to="`/chapter/${ch.next_id}`">Next &rarr;</RouterLink>
+        <RouterLink v-if="ch.next_id" class="btn" :to="`/chapter/${ch.next_id}`">Next <Icon name="nav-arrow-right" /></RouterLink>
         <button v-else class="btn" disabled>Next</button>
       </div>
     </nav>
@@ -286,6 +308,7 @@ import {
   setChapterChoice,
   pageAlternates,
 } from '../api.js'
+import Icon from '../components/Icon.vue'
 import { store, markChapterRead, savePageProgress, advancedMode } from '../store.js'
 import { useRouter, useRoute } from 'vue-router'
 

@@ -25,86 +25,20 @@
     <div class="acctstrip">
       <template v-if="mal && mal.linked">
         <button class="acctcell" type="button" :disabled="syncing" @click="runSync">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M21 12a9 9 0 1 1-2.6-6.3" />
-            <path d="M21 4v5h-5" />
-          </svg>
+          <Icon name="refresh" />
           <span>{{ syncing ? 'Syncing' : 'Sync' }}</span>
         </button>
         <button class="acctcell" type="button" :disabled="syncing" @click="logoutMal">
-          <svg
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="2"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
-            <path d="M16 17l5-5-5-5" />
-            <path d="M21 12H9" />
-          </svg>
+          <Icon name="log-out" />
           <span>Logout</span>
         </button>
       </template>
       <a v-else-if="mal && mal.configured" class="acctcell" href="/api/mal/login">
-        <svg
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
-          <path d="M10 17l5-5-5-5" />
-          <path d="M15 12H3" />
-        </svg>
+        <Icon name="link" />
         <span>Connect</span>
       </a>
       <button class="acctcell" type="button" @click="toggleTheme" :aria-label="themeLabel" :title="themeLabel">
-        <svg
-          v-if="isDark"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z" />
-        </svg>
-        <svg
-          v-else
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2" />
-          <path d="M12 20v2" />
-          <path d="M4.93 4.93l1.41 1.41" />
-          <path d="M17.66 17.66l1.41 1.41" />
-          <path d="M2 12h2" />
-          <path d="M20 12h2" />
-          <path d="M6.34 17.66l-1.41 1.41" />
-          <path d="M19.07 4.93l-1.41 1.41" />
-        </svg>
+        <Icon :name="isDark ? 'half-moon' : 'sun-light'" />
         <span>Theme</span>
       </button>
     </div>
@@ -116,7 +50,9 @@
     <p v-if="syncErr" class="accterr">{{ syncErr }}</p>
     <div v-if="oauthNote" class="acctnote acctalert">
       <span>{{ oauthNote }}</span>
-      <button class="acctdismiss" type="button" aria-label="Dismiss" @click="oauthNote = ''">×</button>
+      <button class="acctdismiss" type="button" aria-label="Dismiss" @click="oauthNote = ''">
+        <Icon name="xmark" :size="14" />
+      </button>
     </div>
   </div>
 </template>
@@ -143,6 +79,7 @@ let oauthClaimed = false
 <script setup>
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import Icon from './Icon.vue'
 import { store, toggleTheme, effectiveTheme } from '../store.js'
 import { px, malStatus, malLogout } from '../api.js'
 import { syncMal, reportParts, errorText } from '../mal.js'

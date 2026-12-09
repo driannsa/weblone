@@ -41,7 +41,7 @@
           <div class="mast">
             <RouterLink class="logo" to="/" aria-label="weeb-clone home" translate="no">weeb&#8212;clone</RouterLink>
             <button class="themebtn" type="button" @click="toggleTheme" :aria-label="themeLabel" :title="themeLabel">
-              <span aria-hidden="true">{{ isDark ? '☾' : '☀' }}</span>
+              <Icon :name="isDark ? 'half-moon' : 'sun-light'" :size="20" />
             </button>
           </div>
         </div>
@@ -126,7 +126,9 @@
     </div>
   </div>
 
-  <button v-if="showTop" class="totop" @click="scrollTop" aria-label="Back to top">↑</button>
+  <button v-if="showTop" class="totop" @click="scrollTop" aria-label="Back to top">
+    <Icon name="arrow-up" :size="20" />
+  </button>
 
   <nav class="tabbar" aria-label="Primary">
     <RouterLink to="/" :aria-current="nav === 'home' ? 'page' : undefined">
@@ -147,6 +149,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { store, toggleTheme, effectiveTheme } from './store.js'
 import { px, quickSearch } from './api.js'
 import AccountRow from './components/AccountRow.vue'
+import Icon from './components/Icon.vue'
 import { timeQuotes, wildcards } from './quotes.js'
 
 const route = useRoute()

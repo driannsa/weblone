@@ -1,7 +1,7 @@
 <template>
   <StateBlock v-if="error" kind="error" title="Could not load" message="Check your connection and try again." />
   <template v-else-if="s">
-    <RouterLink class="back" to="/">&larr; All manga</RouterLink>
+    <RouterLink class="back" to="/"><Icon name="nav-arrow-left" /> All manga</RouterLink>
     <div class="shead">
       <img
         class="cover"
@@ -45,7 +45,7 @@
             @focus="prefetchChapter(cont.chapterId)"
             @pointerdown="prefetchChapter(cont.chapterId)"
           >
-            {{ contText }}
+            <Icon name="play" /> {{ contText }}
           </RouterLink>
           <RouterLink
             v-else-if="firstChapter"
@@ -56,10 +56,11 @@
             @focus="prefetchChapter(firstChapter.id)"
             @pointerdown="prefetchChapter(firstChapter.id)"
           >
-            ▶ Start reading
+            <Icon name="play" /> Start reading
           </RouterLink>
           <button class="btn btn-sm" :class="marked ? 'btn-ghost' : ''" :aria-pressed="marked" @click="toggleBM">
-            {{ marked ? '✓ Saved' : '＋ Bookmark' }}
+            <template v-if="marked"><Icon name="check" /> Saved</template>
+            <template v-else><Icon name="bookmark" /> Bookmark</template>
           </button>
         </div>
       </div>
@@ -123,7 +124,8 @@
       <p>{{ chapterTotal }} total</p>
       <div class="tools tools-compact">
         <button @click="toggleOrder" :aria-pressed="asc" :title="asc ? 'Newest first' : 'Oldest first'">
-          {{ asc ? '↓ New' : '↑ Old' }}
+          <template v-if="asc"><Icon name="arrow-down" /> New</template>
+          <template v-else><Icon name="arrow-up" /> Old</template>
         </button>
         <label class="perpage"
           >Per page
@@ -155,15 +157,17 @@
             >{{ c.variants.length }} sources</span
           >
           <span v-if="chosenPageCount(c)" class="pgcount">{{ chosenPageCount(c) }} pages</span>
-          <span v-if="store.read[c.id]" class="done" aria-label="read">✓</span>
+          <span v-if="store.read[c.id]" class="done" aria-label="read"><Icon name="check" :size="14" /></span>
         </RouterLink>
       </li>
     </ol>
     <nav v-if="chapPageCount > 1" class="pager" aria-label="Chapter pages">
-      <button class="btn btn-ghost btn-sm" :disabled="chapPage <= 1" @click="goChapPage(chapPage - 1)">← Prev</button>
+      <button class="btn btn-ghost btn-sm" :disabled="chapPage <= 1" @click="goChapPage(chapPage - 1)">
+        <Icon name="nav-arrow-left" /> Prev
+      </button>
       <span class="pginfo" role="status">{{ chapPage }} / {{ chapPageCount }}</span>
       <button class="btn btn-ghost btn-sm" :disabled="chapPage >= chapPageCount" @click="goChapPage(chapPage + 1)">
-        Next →
+        Next <Icon name="nav-arrow-right" />
       </button>
     </nav>
 
@@ -205,6 +209,7 @@ import {
   resyncSeries,
 } from '../api.js'
 import { store, toggleBookmark, advancedMode } from '../store.js'
+import Icon from '../components/Icon.vue'
 import SeriesCard from '../components/SeriesCard.vue'
 import StateBlock from '../components/StateBlock.vue'
 
@@ -236,8 +241,8 @@ const contText = computed(() => {
   const c = (s.value?.chapters || []).find(
     (x) => x.id === cont.value.chapterId || x.chosen_variant_id === cont.value.chapterId,
   )
-  if (c && chapterTotal.value > 0) return `▶ Resume — ${c.label} of ${chapterTotal.value}`
-  return `▶ Continue: ${cont.value.label}`
+  if (c && chapterTotal.value > 0) return `Resume — ${c.label} of ${chapterTotal.value}`
+  return `Continue: ${cont.value.label}`
 })
 const chapPerPage = computed({
   get: () => store.chapPerPage,
