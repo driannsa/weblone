@@ -32,7 +32,7 @@
         <slot name="overlay-tl" />
         <slot name="overlay-tr" />
         <slot name="overlay-bl" />
-        <span v-if="progress != null" class="pbar" aria-hidden="true"
+        <span v-if="progress != null" class="cardbar" aria-hidden="true"
           ><i :style="{ width: `${Math.min(1, Math.max(0, progress)) * 100}%` }"></i
         ></span>
       </span>
@@ -254,7 +254,7 @@ function disarm() {
 /* Progress hairline (A3): a 3px translucent-paper track at the
    cover's bottom edge, the read fraction filled in solid
    paper. Rendered only when a consumer passes progress. */
-.pbar {
+.cardbar {
   position: absolute;
   left: 0;
   right: 0;
@@ -262,7 +262,7 @@ function disarm() {
   height: 3px;
   background: rgba(249, 248, 246, 0.35);
 }
-.pbar i {
+.cardbar i {
   display: block;
   height: 100%;
   background: #f9f8f6;
