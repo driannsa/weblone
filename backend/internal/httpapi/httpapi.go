@@ -58,6 +58,14 @@ type Server struct {
 	// nightly probe would otherwise refetch lists constantly.
 	pagesMu    sync.Mutex
 	pagesCache map[string]pagesEntry
+
+	// probeCache memoizes per-URL page probe results (validity +
+	// dimensions) for 5 minutes, shared by variant validation and
+	// the page-dims pass so a page is not fetched twice
+	// (pagedims.go). Lazily initialized: some tests build Server
+	// literals directly.
+	probeMu    sync.Mutex
+	probeCache map[string]probeCacheEntry
 }
 
 func New(st *store.Store, engine *merge.Engine, wc *weebcentral.Source, img http.HandlerFunc, malClient *mal.Client) *Server {
@@ -75,6 +83,7 @@ func New(st *store.Store, engine *merge.Engine, wc *weebcentral.Source, img http
 		limImg:     ratelimit.New(envInt("WEEB_RATE_IMG_PER_MIN", 300), 100),
 		limSource:  ratelimit.New(600, 20),
 		pagesCache: map[string]pagesEntry{},
+		probeCache: map[string]probeCacheEntry{},
 	}
 }
 

@@ -45,7 +45,7 @@
             @focus="prefetchChapter(cont.chapterId)"
             @pointerdown="prefetchChapter(cont.chapterId)"
           >
-            ▶ Continue: {{ cont.label }}
+            {{ contText }}
           </RouterLink>
           <RouterLink
             v-else-if="firstChapter"
@@ -226,6 +226,19 @@ const simLoading = ref(false)
 
 const marked = computed(() => !!store.library[props.id])
 const cont = computed(() => store.progress[props.id])
+// The continue button carries its figure — "Resume — Chapter 12
+// of 40" — when the continue chapter's real label can be found
+// in the chapter list on this page and the total is known.
+// Otherwise it keeps the stored label verbatim; a label or a
+// total is never fabricated.
+const contText = computed(() => {
+  if (!cont.value) return ''
+  const c = (s.value?.chapters || []).find(
+    (x) => x.id === cont.value.chapterId || x.chosen_variant_id === cont.value.chapterId,
+  )
+  if (c && chapterTotal.value > 0) return `▶ Resume — ${c.label} of ${chapterTotal.value}`
+  return `▶ Continue: ${cont.value.label}`
+})
 const chapPerPage = computed({
   get: () => store.chapPerPage,
   set: (v) => {
