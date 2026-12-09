@@ -271,3 +271,11 @@ The owner picked the unslopped prototype, so the label treatment changed app-wid
 - **Labels are sentence case now.** The 12px uppercase / 0.2em tracking label rule is retired. Every label — kickers and section labels, tabs, the wordmark, rail and tab-bar navigation, filter and settings legends, form-row labels, tag chips, the Resume chip, the NO COVER plate label, the reader's retry-plate and end-of-chapter micro-labels — is set sentence case at weight 500 maximum, 0.01em tracking, and never smaller than 12px (0.75rem). The canonical label descriptions above have been updated to match; new labels follow them, not the retired uppercase rule.
 - **Figures are tabular.** Counts and meta that render numbers (result counts, chapter-row meta, rail and hero stats, card meta) use tabular numerals so columns of figures hold still.
 - **The colour theme is unchanged** by this pass too: no colour value was altered, and colour roles stand as written above.
+
+## Owner amendments — 2026-12-09 unslop stage 3 (inputs)
+
+The owner extended the control family to the text inputs and selects the same day:
+
+- **Inputs and selects are controls now.** Text/search inputs and selects (the app search, the Browse/Library filter fields, sort and per-page selects, the genre panel's filter field, the series source-policy select) use the control spec: **8px border radius**, **2.5rem (40px) height** — 2rem (32px) where a select already pairs with the small `.btn-sm` context — horizontal padding 0.75rem, 0.875rem sentence-case type, the hairline border as before, and a focus state of border `var(--fg)` under the global focus-visible outline. The app search's old borderless serif underline treatment is retired with this amendment.
+- **Panels stay square.** Dropdown panels, suggestion lists, cards and images keep radius 0; only the controls themselves round, including a control that lives inside a panel.
+- **The colour theme is unchanged** by this pass too: focus uses the existing `--fg` variable, and no colour value was altered.

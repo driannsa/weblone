@@ -201,21 +201,20 @@ ol.chapters a .idx {
 }
 .search input[type='search'] {
   flex: 1;
-  min-height: 2.9rem;
+  min-height: 2.5rem;
   font: inherit;
-  font-size: 0.95rem;
-  padding: 0.55rem 1rem;
+  font-size: 0.875rem;
+  padding: 0 0.75rem;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: 8px;
 }
 .search input[type='search']::placeholder {
   color: var(--faint);
 }
 .search input[type='search']:focus {
-  border-color: var(--accent);
-  outline: none;
+  border-color: var(--fg);
   box-shadow: none;
 }
 
@@ -577,16 +576,26 @@ ol.rows a.row:hover {
 .frow select,
 .frow input[type='search'] {
   font: inherit;
-  font-size: 0.95rem;
+  font-size: 0.875rem;
   font-weight: 400;
   text-transform: none;
   letter-spacing: 0;
-  min-height: 2.9rem;
+  min-height: 2.5rem;
   color: var(--text);
   border: 1px solid var(--line);
   background: var(--surface-2);
-  padding: 0.5rem 0.8rem;
-  border-radius: 0;
+  padding: 0 0.75rem;
+  border-radius: 8px;
+}
+/* Input/select focus (unslop stage 3): the border steps to
+   ink and the global :focus-visible outline rides on top —
+   no new colours, the existing variables only. */
+.frow select:focus,
+.frow input[type='search']:focus,
+.perpage select:focus,
+.dd-panel input[type='search']:focus,
+.srcpol select:focus {
+  border-color: var(--fg);
 }
 
 /* series page */
@@ -1389,13 +1398,14 @@ details.settings legend {
 .dd-panel input[type='search'] {
   width: 100%;
   font: inherit;
-  font-size: 0.9rem;
-  padding: 0.5rem 0.8rem;
+  font-size: 0.875rem;
+  min-height: 2.5rem;
+  padding: 0 0.75rem;
   margin-bottom: 0.5rem;
   background: var(--surface);
   color: var(--text);
   border: 1px solid var(--line);
-  border-radius: 0;
+  border-radius: 8px;
 }
 .dd-hint {
   font-size: 0.76rem;
@@ -1478,15 +1488,15 @@ details.settings legend {
 }
 .perpage select {
   font: inherit;
-  font-size: 0.85rem;
+  font-size: 0.875rem;
   text-transform: none;
   letter-spacing: 0;
   min-height: 2.5rem;
   color: var(--text);
   border: 1px solid var(--line);
   background: var(--surface-2);
-  padding: 0.3rem 0.6rem;
-  border-radius: 0;
+  padding: 0 0.75rem;
+  border-radius: 8px;
 }
 .pager {
   display: flex;
@@ -1978,6 +1988,19 @@ details.settings legend {
   gap: 0.4rem;
   align-items: center;
 }
+/* The source-policy select pairs with the small (btn-sm)
+   context of the series sources list, so it takes the 2rem
+   small control spec instead of the standard 2.5rem. */
+.srcpol select {
+  font: inherit;
+  font-size: 0.875rem;
+  min-height: 2rem;
+  padding: 0 0.75rem;
+  color: var(--text);
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  border-radius: 8px;
+}
 .srcbadge {
   font-family: 'JetBrains Mono', monospace;
   font-size: 0.68rem;
@@ -2231,15 +2254,10 @@ h3,
 .content-search .search {
   padding: 0;
 }
-.search input[type='search'] {
-  border: 0;
-  border-bottom: 1px solid var(--line);
-  border-radius: 0;
-  background: transparent;
-  font-family: Georgia, serif;
-  font-size: 1.15rem;
-  padding-left: 0;
-}
+/* The app search used to be a borderless serif underline
+   field; unslop stage 3 put every input in the control
+   family, so the base .search input rule above carries it
+   now and no masthead-specific field style remains. */
 .search input[type='search']:focus {
   border-color: var(--fg);
   box-shadow: none;
