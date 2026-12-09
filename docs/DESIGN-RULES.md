@@ -30,7 +30,7 @@ Editorial borrows its logic from print: the layout language of high-end magazine
 - **Weights:** 400, 500
 - **Sizes:** 28, 36, 48, 60, 72
 - **Line height:** 1.05 (display), 1.15 (headings), 1.7 (body)
-- **Letter spacing:** -0.02em on display, 0.01em on labels (sentence case since the 2026-12-09 stage-2 amendment below)
+- **Letter spacing:** -0.02em on display, 0.2em on labels
 
 ### sans-serif — Body copy, buttons, labels and navigation. Always paired with the serif headline face; carries all functional text.
 
@@ -38,7 +38,7 @@ Editorial borrows its logic from print: the layout language of high-end magazine
 - **Weights:** 400, 500, 700
 - **Sizes:** 12, 14, 16
 - **Line height:** 1.05 (display), 1.2 (headings), 1.7 (body)
-- **Letter spacing:** -0.01em on display, 0.01em on labels (sentence case since the 2026-12-09 stage-2 amendment below)
+- **Letter spacing:** -0.01em on display, 0.2em on labels
 
 ### Type Scale
 
@@ -50,7 +50,7 @@ Editorial borrows its logic from print: the layout language of high-end magazine
 | subheading | serif | 400 | 28px | 1.3 | — | `--text-subheading` |
 | body-lg | sans-serif | 400 | 16px | 1.7 | — | `--text-body-lg` |
 | body | sans-serif | 400 | 14px | 1.7 | — | `--text-body` |
-| label | sans-serif | 500 | 12px | 1.4 | 0.01em | `--text-label` |
+| label | sans-serif | 500 | 12px | 1.4 | 0.2em | `--text-label` |
 
 ## Spacing & Layout
 
@@ -116,7 +116,7 @@ A 1px ink rule at /10 across the top, 24px padding above the content, no radius,
 
 **Role:** Section classification and column name
 
-Sentence case at 12–13px, weight 500, 0.01em tracking, in graphite, preceded by a 24px long, 1px ink rule with 12px of air between rule and text. No decoration beyond the rule. (Was 12px uppercase at 0.2em tracking until the owner retired that treatment on 2026-12-09 — see the stage-2 amendment below.)
+Uppercase at 12px, weight 500, 0.2em tracking, in graphite, preceded by a 24px long, 1px ink rule with 12px of air between rule and text. No decoration beyond the rule.
 
 ### Pull Quote
 
@@ -131,7 +131,7 @@ Sentence case at 12–13px, weight 500, 0.01em tracking, in graphite, preceded b
 - Serif for headings, sans-serif for body — always as a pair
 - Build greys from opacity: text at /60 and /40, borders at /10, instead of introducing new colors
 - Keep section spacing at 96px or more, container padding between 24px and 48px
-- Labels stay sentence case at 12–13px, weight 500, with 0.01em tracking
+- Labels stay uppercase at 12px, weight 500, with 0.2em tracking
 - Reserve italic for subtitles and pull quotes, never for inline emphasis
 - Interaction is underline reveal or color inversion, around 500ms
 
@@ -217,7 +217,7 @@ QUICK COLOR REFERENCE:
   --leading-body: 1.7;
   --text-label: 12px;
   --leading-label: 1.4;
-  --tracking-label: 0.01em;
+  --tracking-label: 0.2em;
 
   /* Typography — Weights */
   --font-weight-regular: 400;
@@ -257,6 +257,8 @@ QUICK COLOR REFERENCE:
 
 ## Owner amendments — 2026-12-09 unslop pass
 
+**REVOKED — owner decision 2026-12-09 (pure Editorial restoration, see the entry at the foot of this document). The 8px control radius and sentence-case button labels recorded below no longer apply.**
+
 Recorded so future work does not "fix" these back:
 
 - **Buttons and controls** no longer follow the no-radius and uppercase-label rules above. They use an **8px border radius** and **sentence-case labels at weight 500** (standard button 0.875rem, small 0.8125rem, letter-spacing 0.01em). This covers `.btn` and the whole control family (chips, segmented controls, dropdown and pagination buttons, the filters toggle, theme and zen buttons, the account icon strip).
@@ -266,6 +268,8 @@ Recorded so future work does not "fix" these back:
 
 ## Owner amendments — 2026-12-09 unslop stage 2 (labels)
 
+**REVOKED — owner decision 2026-12-09 (pure Editorial restoration). The sentence-case label rule recorded below no longer applies; labels are 12px uppercase at 0.2em tracking again. The tabular-figures note in this section was not a styling amendment and stays in force.**
+
 The owner picked the unslopped prototype, so the label treatment changed app-wide the same day:
 
 - **Labels are sentence case now.** The 12px uppercase / 0.2em tracking label rule is retired. Every label — kickers and section labels, tabs, the wordmark, rail and tab-bar navigation, filter and settings legends, form-row labels, tag chips, the Resume chip, the NO COVER plate label, the reader's retry-plate and end-of-chapter micro-labels — is set sentence case at weight 500 maximum, 0.01em tracking, and never smaller than 12px (0.75rem). The canonical label descriptions above have been updated to match; new labels follow them, not the retired uppercase rule.
@@ -273,6 +277,8 @@ The owner picked the unslopped prototype, so the label treatment changed app-wid
 - **The colour theme is unchanged** by this pass too: no colour value was altered, and colour roles stand as written above.
 
 ## Owner amendments — 2026-12-09 unslop stage 3 (inputs)
+
+**REVOKED — owner decision 2026-12-09 (pure Editorial restoration). The 8px input radius recorded below no longer applies; inputs and selects are square again. The recorded control heights (2.5rem, 2rem in the small context) were box metrics, not a styling amendment, and remain as built. The retired borderless serif-underline search treatment stays retired.**
 
 The owner extended the control family to the text inputs and selects the same day:
 
@@ -282,12 +288,16 @@ The owner extended the control family to the text inputs and selects the same da
 
 ## Owner amendment — 2026-12-09 rail exception
 
+**REVOKED / MOOT — owner decision 2026-12-09 (pure Editorial restoration). The rail values this exception protected are now simply the app-wide Editorial values, and the account-block exception is revoked: the account cells are back on the R3 uppercase micro-label treatment (0.6rem, 0.18em tracking, weight 500).**
+
 Later the same day the owner ordered the desktop rail/sidebar restored to its pre-unslop styling, with the unslop treatment kept ONLY on the rail's account block:
 
 - **The rail is exempt from the stage-2 label rule.** The wordmark, `.railnav` items and the rail-foot stat labels keep the original treatment (uppercase, 0.2em tracking, original sizes and row rhythm: nav rows 2.75rem min-height, 0.7rem padding). This is a deliberate owner exception, not a missed conversion — do not re-convert the rail in future passes.
 - **The account block keeps its unslop values** (the rhythm-pass spacing and the sentence-case icon-strip cells from stage 1). Everything outside the rail — tab bar, topbar, kickers, tabs, inputs — follows the stage 2/3 amendments as written.
 
 ## Owner amendment — 2026-12-09 Library unslop pass
+
+**REVOKED in its styling amendments — owner decision 2026-12-09 (pure Editorial restoration). The Library's controls take the Editorial label treatment and square corners like everything else. The box metrics recorded below (the 2.5rem seg box, the 0.25rem form-label gap, the StateBlock spacing, the 2rem remove hit box) were not styling amendments and remain as built.**
 
 A Library-scoped tidy-up the same day, bringing the Library's controls onto the exact control-family spec the earlier stages set:
 
@@ -296,3 +306,13 @@ A Library-scoped tidy-up the same day, bringing the Library's controls onto the 
 - **State blocks follow the caps.** The StateBlock title is weight 500 like everything else, its message uses the `--muted` token instead of an opacity fade, and its spacing sits on the 0.25rem grid (0.25rem message offset, 1rem above the action button). The error title keeps its accent colour.
 - **The card remove button is a small control.** The Library card's remove (×) hit box is 2rem × 2rem like `.btn-sm`, with a 15px icon; it keeps its square corners, hairline border and hover/focus reveal.
 - **The colour theme is unchanged** by this pass too: no colour value was altered, and the Library progress pill, Resume chip and cover dimming stand as the owner set them.
+
+## Owner decision — 2026-12-09 pure Editorial restoration
+
+The owner revoked the unslop amendments above (stages 1–3, the rail exception and the Library pass) on the same day they were made. **Pure Editorial, as written in the core sections of this document, applies app-wide again:**
+
+- **Labels** are 12px, uppercase, 0.2em tracking, weight 500, never bold — kickers and section labels, tabs, legends and form labels, tag chips, card type meta, genre state labels, the per-page label, the Resume chip, the NO COVER plate label, the reader's plate and end-of-chapter micro-labels, rail and tab-bar navigation, and the account block's micro-labels (0.6rem at 0.18em tracking — the R3 treatment).
+- **Buttons, controls, inputs and selects are square** (border-radius 0). The primary button is the Contrast Lockup Button from the core spec: ink fill, paper text, 1px ink border, hover inversion. Ghost buttons keep their pre-unslop surface fill and hairline border.
+- **One definition per component.** The stylesheet's base + Editorial-override rule pairs were merged into single rules carrying the Editorial values, so no component is defined twice.
+- **Exceptions that stand** (neither is an unslop amendment): the Library progress pill keeps its 999px radius (owner round-3 call), and the Reader keeps its always-dark palette, a deliberate divergence from the theme system.
+- **Not styling amendments, kept as built:** the control heights and box metrics the passes normalized (2.5rem standard / 2rem small controls, the seg box, StateBlock spacing, the 2rem remove hit box) and the tabular-figures treatment of counts and meta.
