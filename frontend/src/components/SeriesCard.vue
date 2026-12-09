@@ -203,8 +203,7 @@ li {
 }
 /* Overlay variant: the global .grid rules lay the card out as
    one flex link; with overlays the li stacks a cover block and
-   a text link instead, and the cover zoom follows the whole
-   card's hover, not just the cover link's. */
+   a text link instead, so the controls stay separate elements. */
 .covwrap {
   position: relative;
   display: block;
@@ -225,11 +224,6 @@ li {
 .grid > li.has-overlays {
   display: block;
 }
-.has-overlays:hover .covz,
-.has-overlays:focus-within .covz {
-  transform: translateZ(0) scale(1.05);
-}
-
 /* Library overlay controls, styled here so the slot contract
    carries the treatment with it (the elements themselves are
    rendered by the consumer). */
