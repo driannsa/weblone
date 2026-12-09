@@ -22,6 +22,7 @@ import (
 	_ "image/png"
 	"io"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -40,6 +41,29 @@ const probeRangeBytes = "bytes=0-65535"
 // range and the body closed, never drained.
 const probeReadCap = 81920 // 80 KiB
 
+// probeUserAgent is the browser identity every probe carries.
+// Some page CDNs (WeebCentral's host, MangaPill's image CDN)
+// reject the default Go User-Agent with a 403, which made healthy
+// chapters fail validation as "page probe failed" — the page-list
+// scrapers already sent a browser UA and worked, only the probes
+// identified as Go. Verified live: with this exact UA the same
+// URLs answer 200.
+const probeUserAgent = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
+
+// mangaPillCDNHost hotlink-protects its images (the same rule the
+// image proxy applies): no Referer, no image.
+const mangaPillCDNHost = "cdn.readdetectiveconan.com"
+
+// setProbeHeaders stamps a probe request with the browser
+// identity the page CDNs expect: the full UA everywhere, plus the
+// MangaPill Referer when the target lives on its CDN host.
+func setProbeHeaders(req *http.Request, u string) {
+	req.Header.Set("User-Agent", probeUserAgent)
+	if pu, err := url.Parse(u); err == nil && pu.Host == mangaPillCDNHost {
+		req.Header.Set("Referer", "https://mangapill.com/")
+	}
+}
+
 // probePage fetches the first chunk of a page and reports whether
 // the page exists plus its dimensions when they could be decoded.
 // A ranged GET answered 200 or 206 proves existence on its own;
@@ -51,6 +75,7 @@ const probeReadCap = 81920 // 80 KiB
 func probePage(ctx context.Context, u string) (bool, *[2]int) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, u, nil)
 	if err == nil {
+		setProbeHeaders(req, u)
 		req.Header.Set("Range", probeRangeBytes)
 		resp, err := probeClient.Do(req)
 		if err == nil {
@@ -72,6 +97,7 @@ func probeLegacy(ctx context.Context, u string) bool {
 	if err != nil {
 		return false
 	}
+	setProbeHeaders(req, u)
 	resp, err := probeClient.Do(req)
 	if err == nil {
 		resp.Body.Close()
@@ -85,6 +111,7 @@ func probeLegacy(ctx context.Context, u string) bool {
 	if err != nil {
 		return false
 	}
+	setProbeHeaders(req, u)
 	req.Header.Set("Range", "bytes=0-0")
 	resp, err = probeClient.Do(req)
 	if err != nil {

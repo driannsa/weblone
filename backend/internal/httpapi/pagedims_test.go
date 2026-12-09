@@ -208,6 +208,52 @@ func TestChapterPageDimsFromProbe(t *testing.T) {
 	}
 }
 
+// Probes must identify as a browser: page CDNs 403 the default
+// Go UA, which condemned healthy chapters as "page probe failed".
+// A live probe against a recording server shows the UA on the
+// wire; the MangaPill CDN Referer rule is asserted on the built
+// request, since no test can route traffic to the real host.
+func TestProbeSendsBrowserHeaders(t *testing.T) {
+	var gotUA, gotReferer atomic.Value
+	ps := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		gotUA.Store(r.Header.Get("User-Agent"))
+		gotReferer.Store(r.Header.Get("Referer"))
+		http.ServeContent(w, r, "p.png", time.Time{}, bytes.NewReader(pngBytes(t, 4, 5)))
+	}))
+	defer ps.Close()
+
+	ok, dims := probePage(context.Background(), ps.URL+"/p.png")
+	if !ok || dims == nil || *dims != [2]int{4, 5} {
+		t.Fatalf("probePage = (%v, %v), want (true, [4 5])", ok, dims)
+	}
+	if ua, _ := gotUA.Load().(string); ua != probeUserAgent {
+		t.Fatalf("probe User-Agent = %q, want %q", ua, probeUserAgent)
+	}
+	if ref, _ := gotReferer.Load().(string); ref != "" {
+		t.Fatalf("probe Referer = %q, want empty for a non-CDN host", ref)
+	}
+
+	for _, tc := range []struct {
+		url     string
+		wantRef string
+	}{
+		{"https://cdn.readdetectiveconan.com/file/mangapill/i/1.jpg", "https://mangapill.com/"},
+		{"https://scans-hot.example.test/pages/1.jpg", ""},
+	} {
+		req, err := http.NewRequest(http.MethodGet, tc.url, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		setProbeHeaders(req, tc.url)
+		if ua := req.Header.Get("User-Agent"); ua != probeUserAgent {
+			t.Fatalf("%s: User-Agent = %q, want %q", tc.url, ua, probeUserAgent)
+		}
+		if ref := req.Header.Get("Referer"); ref != tc.wantRef {
+			t.Fatalf("%s: Referer = %q, want %q", tc.url, ref, tc.wantRef)
+		}
+	}
+}
+
 // The wire shape the reader consumes for a known dimension: a
 // [width, height] pair in place of the null.
 func TestPageDimsMarshalKnownEntry(t *testing.T) {
