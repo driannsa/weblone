@@ -40,18 +40,13 @@
         <div class="wrap">
           <div class="mast">
             <RouterLink class="logo" to="/" aria-label="weeb-clone home" translate="no">weeb&#8212;clone</RouterLink>
-            <button class="themebtn" type="button" @click="toggleTheme" :aria-label="themeLabel" :title="themeLabel">
-              <Icon :name="isDark ? 'half-moon' : 'sun-light'" :size="20" />
+            <button class="profilebtn" type="button" @click="acctOpen = true" aria-label="Account">
+              <img v-if="mal && mal.linked && mal.picture" :src="px(mal.picture, 96)" alt="" width="40" height="40" />
+              <Icon v-else name="profile-circle" :size="22" />
             </button>
           </div>
         </div>
       </header>
-
-      <div class="mobileacct">
-        <div class="wrap">
-          <AccountRow />
-        </div>
-      </div>
 
       <div class="content-search">
         <div class="wrap">
@@ -151,14 +146,18 @@
       <span class="ti" aria-hidden="true">Library</span><span class="tl">Saved</span>
     </RouterLink>
   </nav>
+
+  <AccountModal :open="acctOpen" @close="acctOpen = false" />
 </template>
 
 <script setup>
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { store, toggleTheme, effectiveTheme } from './store.js'
+import { store } from './store.js'
 import { px, quickSearch } from './api.js'
+import { mal } from './account.js'
 import AccountRow from './components/AccountRow.vue'
+import AccountModal from './components/AccountModal.vue'
 import Icon from './components/Icon.vue'
 import { timeQuotes, wildcards } from './quotes.js'
 
@@ -186,12 +185,9 @@ let blurTimer = null
 const showHero = computed(() => route.name === 'home' || route.name === 'hot')
 const libCount = computed(() => Object.keys(store.library).length)
 const readCount = computed(() => Object.keys(store.read).length)
-const isDark = computed(() => {
-  // track store.theme for reactivity
-  void store.theme
-  return effectiveTheme() === 'dark'
-})
-const themeLabel = computed(() => (isDark.value ? 'Switch to light theme' : 'Switch to dark theme'))
+// The mobile account modal: opened from the topbar profile
+// button (the topbar is mobile-only, so the modal is too).
+const acctOpen = ref(false)
 
 // Dynamic hero: time-aware, reading-aware, occasionally unhinged.
 // The pool rebuilds when your library/stats change; a timer rotates the
