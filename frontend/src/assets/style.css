@@ -18,6 +18,18 @@
   --radius-s: 0;
   color-scheme: light;
 }
+/* Motion tokens (MOTION-PLAN): one vocabulary for the whole
+   app — fast-start enter ease, plain exit ease, in-place move
+   ease; durations are near-multiples of one base. No overshoot
+   or bounce anywhere: this is a calm reading app. */
+:root {
+  --ease-out: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-in: cubic-bezier(0.7, 0, 0.84, 0);
+  --ease-move: cubic-bezier(0.65, 0, 0.35, 1);
+  --dur-micro: 140ms;
+  --dur-ui: 240ms;
+  --dur-page: 380ms;
+}
 [data-theme='dark'] {
   --fg: #f9f8f6;
   --bg: #1c1c1c;
@@ -58,8 +70,8 @@ body {
   margin: 0;
   line-height: 1.55;
   transition:
-    background-color 0.25s ease,
-    color 0.25s ease;
+    background-color var(--dur-ui) var(--ease-out),
+    color var(--dur-ui) var(--ease-out);
 }
 ::selection {
   background: var(--accent);
@@ -212,16 +224,13 @@ h3 {
   justify-content: center;
   gap: 0.4rem;
   transition:
-    transform 0.12s ease,
-    box-shadow 0.12s ease,
-    background 0.12s ease;
+    background-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
 }
 .btn:hover {
   background: color-mix(in srgb, var(--fg) 84%, var(--bg));
   box-shadow: none;
-}
-.btn:active {
-  transform: scale(0.97);
 }
 .btn-ghost {
   background: var(--surface-2);
@@ -242,7 +251,6 @@ h3 {
   opacity: 0.35;
   cursor: default;
   box-shadow: none;
-  transform: none;
 }
 
 /* Iconoir glyphs (components/Icon.vue): sit on the text
@@ -372,6 +380,12 @@ h3 {
   border-radius: 0;
   cursor: pointer;
   touch-action: manipulation;
+  /* the selected tab's underline is an inset box-shadow in the
+     Editorial override below; it sweeps with the move ease */
+  transition:
+    color var(--dur-micro) var(--ease-out),
+    background-color var(--dur-micro) var(--ease-out),
+    box-shadow var(--dur-ui) var(--ease-move);
 }
 .tabs button[aria-selected='true'] {
   background: var(--surface-2);
@@ -518,7 +532,10 @@ ol.rows a.row:hover {
   border-radius: 0;
   cursor: pointer;
   touch-action: manipulation;
-  transition: all 0.12s ease;
+  transition:
+    background-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
 }
 .chips button:hover {
   color: var(--text);
@@ -807,6 +824,10 @@ details.settings legend {
   border-radius: 0;
   cursor: pointer;
   touch-action: manipulation;
+  transition:
+    background-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
 }
 .seg button[aria-pressed='true'] {
   background: var(--accent);
@@ -833,7 +854,7 @@ details.settings legend {
   height: 100%;
   width: 0;
   background: #f9f8f6;
-  transition: width 0.2s;
+  transition: width var(--dur-ui) var(--ease-move);
 }
 .pcount {
   color: var(--faint);
@@ -858,6 +879,15 @@ details.settings legend {
   background: #08090c;
   content-visibility: auto;
   border-radius: 0;
+  /* image settle: pages fade in as the loader lands them (the
+     loaded class is added by Reader.vue's pump); the reserved
+     box (pageDims aspect ratio / pending min-height) means the
+     fade hides pop-in, never layout shift */
+  opacity: 0;
+  transition: opacity 300ms var(--ease-out);
+}
+.reader img.page.loaded {
+  opacity: 1;
 }
 .reader img.page[data-pending] {
   min-height: 55vh;
@@ -927,7 +957,38 @@ details.settings legend {
 }
 .reader,
 .paged {
-  animation: chapter-in 0.28s ease;
+  animation: chapter-in var(--dur-page) var(--ease-out);
+}
+/* view change (App.vue router-view): the same family as
+   chapter-in — fade + 8px rise in, a short plain fade out so
+   navigation never feels held hostage */
+.view-enter-active {
+  transition:
+    opacity var(--dur-page) var(--ease-out),
+    transform var(--dur-page) var(--ease-out);
+}
+.view-leave-active {
+  transition: opacity 120ms var(--ease-in);
+}
+.view-enter-from {
+  opacity: 0;
+  transform: translateY(8px);
+}
+.view-leave-to {
+  opacity: 0;
+}
+/* paged mode: the incoming page fades in on every page turn
+   (the img is keyed by page index, so the animation replays) */
+@keyframes page-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+.paged img.ppage {
+  animation: page-in 200ms var(--ease-out);
 }
 /* end-of-chapter card inside the strip: the buttons live at the
    end of the chapter, where the reader actually finishes */
@@ -1236,7 +1297,9 @@ details.settings legend {
   padding-right: 0.7rem;
 }
 .surprise.rolling svg {
-  animation: surprise-roll 0.9s ease-in-out infinite;
+  /* a roll in flight is a state, not a loop flourish: constant
+     speed (linear), per the motion language */
+  animation: surprise-roll 0.9s linear infinite;
 }
 @keyframes surprise-roll {
   from {
@@ -1733,13 +1796,29 @@ details.settings legend {
     cursor: pointer;
     -webkit-tap-highlight-color: transparent;
   }
-  .zfade-enter-active,
+  /* zen chrome slides its own height while it fades — top bar
+     from above, bottom bar from below */
+  .zfade-enter-active {
+    transition:
+      opacity var(--dur-ui) var(--ease-out),
+      transform var(--dur-ui) var(--ease-out);
+  }
   .zfade-leave-active {
-    transition: opacity 0.25s ease;
+    transition:
+      opacity var(--dur-ui) var(--ease-in),
+      transform var(--dur-ui) var(--ease-in);
   }
   .zfade-enter-from,
   .zfade-leave-to {
     opacity: 0;
+  }
+  .zfade-enter-from.zen-top,
+  .zfade-leave-to.zen-top {
+    transform: translateY(-100%);
+  }
+  .zfade-enter-from.zen-bottom,
+  .zfade-leave-to.zen-bottom {
+    transform: translateY(100%);
   }
 }
 
@@ -1780,13 +1859,14 @@ details.settings legend {
   justify-content: center;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
-  transition: transform 0.15s ease;
+  transition:
+    background-color var(--dur-micro) var(--ease-out),
+    color var(--dur-micro) var(--ease-out),
+    border-color var(--dur-micro) var(--ease-out);
 }
 .themebtn:hover {
-  transform: scale(1.08);
-}
-.themebtn:active {
-  transform: scale(0.96);
+  background: var(--surface-2);
+  border-color: var(--fg);
 }
 
 /* skeleton for reader */
@@ -2164,7 +2244,7 @@ h3,
   min-height: 2.75rem;
   display: flex;
   align-items: center;
-  transition: color 0.2s;
+  transition: color var(--dur-micro) var(--ease-out);
 }
 .railnav a:hover {
   color: var(--text);
@@ -2450,7 +2530,7 @@ body {
 }
 .filter-toggle .chev {
   display: inline-block;
-  transition: transform 0.3s ease;
+  transition: transform var(--dur-ui) var(--ease-move);
 }
 .filter-toggle[aria-expanded='true'] .chev {
   transform: rotate(180deg);
@@ -2460,14 +2540,14 @@ body {
   grid-template-rows: 0fr;
   visibility: hidden;
   transition:
-    grid-template-rows 0.38s cubic-bezier(0.22, 0.61, 0.36, 1),
-    visibility 0s 0.38s;
+    grid-template-rows var(--dur-page) var(--ease-move),
+    visibility 0s var(--dur-page);
 }
 .filters-collapse.open {
   grid-template-rows: 1fr;
   visibility: visible;
   transition:
-    grid-template-rows 0.38s cubic-bezier(0.22, 0.61, 0.36, 1),
+    grid-template-rows var(--dur-page) var(--ease-move),
     visibility 0s 0s;
 }
 .filters-inner {
@@ -2555,6 +2635,23 @@ body {
 .stripbar .scrub {
   max-width: none;
 }
+/* the stripbar slides its own height as it comes and goes
+   (mode switches, zen enter/exit) */
+.stripbar-enter-active {
+  transition:
+    opacity var(--dur-ui) var(--ease-out),
+    transform var(--dur-ui) var(--ease-out);
+}
+.stripbar-leave-active {
+  transition:
+    opacity var(--dur-ui) var(--ease-in),
+    transform var(--dur-ui) var(--ease-in);
+}
+.stripbar-enter-from,
+.stripbar-leave-to {
+  opacity: 0;
+  transform: translateY(100%);
+}
 
 /* Keyboard help overlay (§2.6). */
 .help-overlay {
@@ -2606,4 +2703,29 @@ body {
 }
 .stateblock .btn {
   margin-top: 0.9rem;
+}
+
+/* Reduced motion (MOTION-PLAN item 6): everything this motion
+   pass adds collapses to instant. The card stagger and cover
+   settle live in SeriesCard's scoped styles and carry their
+   own block there; the global kill-switch earlier in this
+   file remains as the backstop for everything else. */
+@media (prefers-reduced-motion: reduce) {
+  .view-enter-active,
+  .view-leave-active,
+  .zfade-enter-active,
+  .zfade-leave-active,
+  .stripbar-enter-active,
+  .stripbar-leave-active,
+  .reader img.page {
+    transition: none;
+  }
+  .reader,
+  .paged,
+  .paged img.ppage {
+    animation: none;
+  }
+  .reader img.page {
+    opacity: 1;
+  }
 }
