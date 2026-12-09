@@ -222,7 +222,16 @@ const props = defineProps({ id: { type: String, required: true } })
 const advanced = computed(() => advancedMode())
 const s = ref(null)
 const error = ref(false)
-const asc = ref(false)
+function storedOrder() {
+  try {
+    return localStorage.getItem('wc_chap_order') === 'asc'
+  } catch {
+    return false
+  }
+}
+// Chapter sort order persists across visits (same idiom as
+// the Library's wc_lib_sort / wc_lib_filter).
+const asc = ref(storedOrder())
 const chapPage = ref(1)
 const tagsExpanded = ref(false)
 const tagLimit = 6
@@ -382,7 +391,12 @@ watch(() => props.id, load, { immediate: true })
 watch(chapPerPage, () => {
   chapPage.value = 1
 })
-watch(asc, () => {
+watch(asc, (v) => {
   chapPage.value = 1
+  try {
+    localStorage.setItem('wc_chap_order', v ? 'asc' : 'desc')
+  } catch {
+    /* private mode: the choice just doesn't persist */
+  }
 })
 </script>
