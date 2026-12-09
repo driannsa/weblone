@@ -257,20 +257,22 @@
 
     <!-- strip mode: page scrubber + loaded count in a fixed
          bottom bar, reachable while scrolling the strip -->
-    <div v-if="store.readMode === 'strip' && !zenMode" class="stripbar">
-      <span class="pcount" role="status">{{ loaded }} / {{ total }} pages</span>
-      <input
-        v-if="total > 1"
-        class="scrub"
-        type="range"
-        min="0"
-        :max="total - 1"
-        step="1"
-        :value="maxSeen"
-        aria-label="Jump to page"
-        @input="scrubStrip(Number($event.target.value))"
-      />
-    </div>
+    <Transition name="stripbar">
+      <div v-if="store.readMode === 'strip' && !zenMode" class="stripbar">
+        <span class="pcount" role="status">{{ loaded }} / {{ total }} pages</span>
+        <input
+          v-if="total > 1"
+          class="scrub"
+          type="range"
+          min="0"
+          :max="total - 1"
+          step="1"
+          :value="maxSeen"
+          aria-label="Jump to page"
+          @input="scrubStrip(Number($event.target.value))"
+        />
+      </div>
+    </Transition>
 
     <button v-if="resumePage > 0 && store.readMode === 'strip' && !zenMode" class="resume-fab" type="button" @click="resumeStrip">
       Resume · {{ resumePage + 1 }} / {{ total }}
@@ -526,13 +528,28 @@ function pump() {
       if (loaded.value >= total.value && !seenObserver) markReadDone()
       pump()
     }
-    img.addEventListener('load', () => done(true), { once: true })
+    img.addEventListener(
+      'load',
+      () => {
+        // image settle: the page fades in via the loaded class
+        img.classList.add('loaded')
+        done(true)
+      },
+      { once: true },
+    )
     img.addEventListener(
       'error',
       async () => {
         const i = Number(img.dataset.idx)
         if (await swapAlternate(i)) {
-          img.addEventListener('load', () => done(true), { once: true })
+          img.addEventListener(
+            'load',
+            () => {
+              img.classList.add('loaded')
+              done(true)
+            },
+            { once: true },
+          )
           img.addEventListener(
             'error',
             () => {
@@ -754,6 +771,7 @@ function retryPage(i) {
   failed[i] = false
   const img = document.querySelectorAll('.reader img.page')[i]
   if (!img) return
+  img.classList.remove('loaded')
   delete img.dataset.done
   pending.value[i] = true
   queue.unshift(img)

@@ -114,7 +114,17 @@
       </div>
 
       <main id="main" class="wrap" tabindex="-1">
-        <RouterView />
+        <RouterView v-slot="{ Component }">
+          <Transition name="view" mode="out-in">
+            <!-- keyed by view family, not by full route: the
+                 same view with new params (chapter to chapter,
+                 series to series, home to its /hot tabs) keeps
+                 its instance and its own in-view motion -->
+            <div :key="viewKey" class="viewwrap">
+              <component :is="Component" />
+            </div>
+          </Transition>
+        </RouterView>
       </main>
 
       <footer class="site-footer">
@@ -274,6 +284,10 @@ onBeforeUnmount(() => {
   document.removeEventListener('visibilitychange', startHeroRotation)
 })
 const activeId = computed(() => (activeIdx.value >= 0 ? `sug-${activeIdx.value}` : undefined))
+// The view transition keys on the view family: 'hot' is the
+// home view under another name, and param-only changes within
+// a view must not remount it.
+const viewKey = computed(() => (route.name === 'hot' ? 'home' : route.name) || '')
 const nav = computed(() => {
   if (route.name === 'home' || route.name === 'hot') return 'home'
   if (route.name === 'browse') return 'browse'
