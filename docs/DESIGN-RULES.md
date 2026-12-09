@@ -30,7 +30,7 @@ Editorial borrows its logic from print: the layout language of high-end magazine
 - **Weights:** 400, 500
 - **Sizes:** 28, 36, 48, 60, 72
 - **Line height:** 1.05 (display), 1.15 (headings), 1.7 (body)
-- **Letter spacing:** -0.02em on display, 0.2em on uppercase labels
+- **Letter spacing:** -0.02em on display, 0.01em on labels (sentence case since the 2026-12-09 stage-2 amendment below)
 
 ### sans-serif — Body copy, buttons, labels and navigation. Always paired with the serif headline face; carries all functional text.
 
@@ -38,7 +38,7 @@ Editorial borrows its logic from print: the layout language of high-end magazine
 - **Weights:** 400, 500, 700
 - **Sizes:** 12, 14, 16
 - **Line height:** 1.05 (display), 1.2 (headings), 1.7 (body)
-- **Letter spacing:** -0.01em on display, 0.2em on uppercase labels
+- **Letter spacing:** -0.01em on display, 0.01em on labels (sentence case since the 2026-12-09 stage-2 amendment below)
 
 ### Type Scale
 
@@ -50,7 +50,7 @@ Editorial borrows its logic from print: the layout language of high-end magazine
 | subheading | serif | 400 | 28px | 1.3 | — | `--text-subheading` |
 | body-lg | sans-serif | 400 | 16px | 1.7 | — | `--text-body-lg` |
 | body | sans-serif | 400 | 14px | 1.7 | — | `--text-body` |
-| label | sans-serif | 500 | 12px | 1.4 | 0.2em | `--text-label` |
+| label | sans-serif | 500 | 12px | 1.4 | 0.01em | `--text-label` |
 
 ## Spacing & Layout
 
@@ -116,7 +116,7 @@ A 1px ink rule at /10 across the top, 24px padding above the content, no radius,
 
 **Role:** Section classification and column name
 
-12px uppercase at 0.2em tracking in graphite, preceded by a 24px long, 1px ink rule with 12px of air between rule and text. No decoration beyond the uppercase treatment.
+Sentence case at 12–13px, weight 500, 0.01em tracking, in graphite, preceded by a 24px long, 1px ink rule with 12px of air between rule and text. No decoration beyond the rule. (Was 12px uppercase at 0.2em tracking until the owner retired that treatment on 2026-12-09 — see the stage-2 amendment below.)
 
 ### Pull Quote
 
@@ -131,7 +131,7 @@ A 1px ink rule at /10 across the top, 24px padding above the content, no radius,
 - Serif for headings, sans-serif for body — always as a pair
 - Build greys from opacity: text at /60 and /40, borders at /10, instead of introducing new colors
 - Keep section spacing at 96px or more, container padding between 24px and 48px
-- Labels stay at 12px uppercase with 0.2em tracking, never bold
+- Labels stay sentence case at 12–13px, weight 500, with 0.01em tracking
 - Reserve italic for subtitles and pull quotes, never for inline emphasis
 - Interaction is underline reveal or color inversion, around 500ms
 
@@ -217,7 +217,7 @@ QUICK COLOR REFERENCE:
   --leading-body: 1.7;
   --text-label: 12px;
   --leading-label: 1.4;
-  --tracking-label: 0.2em;
+  --tracking-label: 0.01em;
 
   /* Typography — Weights */
   --font-weight-regular: 400;
@@ -260,6 +260,14 @@ QUICK COLOR REFERENCE:
 Recorded so future work does not "fix" these back:
 
 - **Buttons and controls** no longer follow the no-radius and uppercase-label rules above. They use an **8px border radius** and **sentence-case labels at weight 500** (standard button 0.875rem, small 0.8125rem, letter-spacing 0.01em). This covers `.btn` and the whole control family (chips, segmented controls, dropdown and pagination buttons, the filters toggle, theme and zen buttons, the account icon strip).
-- The no-radius and uppercase-label rules **still apply** to cards, inputs, images and layout, and the serif kicker / section-label system (12px uppercase, 0.2em tracking, never bold) is unchanged — it applies to labels, not controls.
+- The no-radius and uppercase-label rules **still apply** to cards, inputs, images and layout. The serif kicker / section-label system was left at 12px uppercase, 0.2em tracking by this pass — **superseded the same day by the stage-2 amendment below**, which retired the uppercase label treatment everywhere.
 - **The colour theme is unchanged.** No colour value was altered by the pass; the ink/paper/graphite/mauve palette and every surface assignment stand as written above.
 - The Hairline Card hover image scale is retired: covers now sit still on hover. The rest of the card treatment (hairline deepening, whitespace, no shadow) stands.
+
+## Owner amendments — 2026-12-09 unslop stage 2 (labels)
+
+The owner picked the unslopped prototype, so the label treatment changed app-wide the same day:
+
+- **Labels are sentence case now.** The 12px uppercase / 0.2em tracking label rule is retired. Every label — kickers and section labels, tabs, the wordmark, rail and tab-bar navigation, filter and settings legends, form-row labels, tag chips, the Resume chip, the NO COVER plate label, the reader's retry-plate and end-of-chapter micro-labels — is set sentence case at weight 500 maximum, 0.01em tracking, and never smaller than 12px (0.75rem). The canonical label descriptions above have been updated to match; new labels follow them, not the retired uppercase rule.
+- **Figures are tabular.** Counts and meta that render numbers (result counts, chapter-row meta, rail and hero stats, card meta) use tabular numerals so columns of figures hold still.
+- **The colour theme is unchanged** by this pass too: no colour value was altered, and colour roles stand as written above.

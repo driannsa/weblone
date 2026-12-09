@@ -231,10 +231,9 @@ li {
   position: absolute;
   left: 4px;
   bottom: 4px;
-  font-size: 0.66rem;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
+  font-size: 0.75rem;
+  font-weight: 500;
+  letter-spacing: 0.01em;
   text-decoration: none;
   /* Cover overlays are pinned to ink/paper in BOTH themes (owner's
      call, 2026-12-09): on top of cover art they must not invert
@@ -319,10 +318,9 @@ li {
   text-align: center;
 }
 .platelabel {
-  font-size: 0.6rem;
+  font-size: 0.75rem;
   font-weight: 500;
-  letter-spacing: 0.22em;
-  text-transform: uppercase;
+  letter-spacing: 0.01em;
   color: var(--muted);
 }
 .platetitle {
