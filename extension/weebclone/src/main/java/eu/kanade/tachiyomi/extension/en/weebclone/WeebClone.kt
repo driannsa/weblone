@@ -245,23 +245,47 @@ class WeebClone : HttpSource() {
 
     // ============================== Chapters ==============================
 
-    // chapterListRequest default (baseUrl + manga.url) hits the same
-    // /api/series/{id} endpoint, which embeds the full chapter list.
+    // The series endpoint pages its chapter list server-side
+    // (?offset= / ?limit=, max 500 per page, chapter_total gives the
+    // full count), so the default single-request chapter fetch would
+    // silently truncate any series longer than one page. Fetch every
+    // page and concatenate instead.
+
+    override fun fetchChapterList(manga: SManga): Observable<List<SChapter>> =
+        Observable.fromCallable {
+            val id = manga.url.substringAfterLast("/").substringBefore("?")
+            val refs = mutableListOf<ChapterRefDto>()
+            var total = Int.MAX_VALUE
+            var offset = 0
+            while (offset < total) {
+                val request = GET("$baseUrl/api/series/$id?offset=$offset&limit=500", headers)
+                val dto = client.newCall(request).execute().use { response ->
+                    json.decodeFromString<SeriesDto>(response.body!!.string())
+                }
+                if (dto.chapter_total > 0) total = dto.chapter_total
+                if (dto.chapters.isEmpty()) break
+                refs += dto.chapters
+                offset += dto.chapters.size
+                // No total reported: a single page is all there is.
+                if (dto.chapter_total == 0) break
+            }
+            refs.map { it.toSChapter() }
+        }
 
     override fun chapterListParse(response: Response): List<SChapter> {
         val dto = json.decodeFromString<SeriesDto>(response.body!!.string())
-        // API returns newest-first; keep that order.
-        return dto.chapters.map { c ->
-            SChapter.create().apply {
-                url = "/api/chapter/${c.id}"
-                name = c.label
-                chapter_number = CHAPTER_NUMBER_REGEX.find(c.label)
-                    ?.groupValues?.get(1)?.toFloatOrNull() ?: 0f
-                // The API does not expose upload dates.
-                date_upload = 0L
-            }
-        }
+        return dto.chapters.map { it.toSChapter() }
     }
+
+    private fun ChapterRefDto.toSChapter(): SChapter =
+        SChapter.create().apply {
+            url = "/api/chapter/$id"
+            name = label
+            chapter_number = CHAPTER_NUMBER_REGEX.find(label)
+                ?.groupValues?.get(1)?.toFloatOrNull() ?: 0f
+            // The API does not expose upload dates.
+            date_upload = 0L
+        }
 
     // ================================ Pages ================================
 
@@ -323,6 +347,7 @@ class WeebClone : HttpSource() {
         // one on the detail page either) — status stays UNKNOWN here.
         val tags: List<String> = emptyList(),
         val chapters: List<ChapterRefDto> = emptyList(),
+        val chapter_total: Int = 0,
     )
 
     @Serializable
