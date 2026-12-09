@@ -462,6 +462,70 @@ const counted = new Set()
 const WINDOW_BEHIND = 2
 const WINDOW_AHEAD = 6
 
+// ---- strip load stability: hand-rolled scroll anchoring ----
+// A page without server dimensions renders at the 55vh
+// placeholder until its image lands, then takes its real
+// height. When such a page sits ABOVE the reading position,
+// the height change shoves everything below it and the
+// reader loses their place — the snap the preload slider
+// workaround masked by force-loading every page up front.
+// Native scroll anchoring does not cover this reliably
+// (the zen scroller is an inner overflow container full of
+// content-visibility pages), so the strip anchors by hand:
+// the topmost visible page and how far into it the reader
+// has scrolled are tracked continuously, and whenever a
+// page above that anchor settles (load, alternate swap,
+// retry plate), the scroll position is re-pinned to the
+// anchor. Pages at or below the anchor never move its top,
+// so they need no compensation.
+let anchor = null // { i, off } — off: px scrolled past the anchor page's top
+function stripScroller() {
+  return document.querySelector('.reader.zen')
+}
+function scrollTopNow() {
+  const el = stripScroller()
+  return el ? el.scrollTop : window.scrollY
+}
+function setScrollTop(v) {
+  const el = stripScroller()
+  if (el) el.scrollTop = v
+  else window.scrollTo(window.scrollX, v)
+}
+function pageContentTop(img) {
+  const el = stripScroller()
+  const r = img.getBoundingClientRect()
+  return el ? r.top - el.getBoundingClientRect().top + el.scrollTop : r.top + window.scrollY
+}
+function updateAnchor() {
+  if (!stripEls.length) return
+  const st = scrollTopNow()
+  for (let i = 0; i < stripEls.length; i++) {
+    const img = stripEls[i]
+    if (!img) continue
+    const top = pageContentTop(img)
+    if (top + img.getBoundingClientRect().height > st + 1) {
+      anchor = { i, off: st - top }
+      return
+    }
+  }
+  anchor = { i: stripEls.length - 1, off: 0 }
+}
+function restoreAnchor(changedIdx) {
+  if (!anchor || changedIdx >= anchor.i) return
+  const img = stripEls[anchor.i]
+  if (!img) return
+  const want = pageContentTop(img) + anchor.off
+  if (Math.abs(want - scrollTopNow()) > 0.5) setScrollTop(want)
+}
+let anchorRaf = 0
+function onScrollCapture() {
+  if (anchorRaf) return
+  anchorRaf = requestAnimationFrame(() => {
+    anchorRaf = 0
+    if (store.readMode === 'strip') updateAnchor()
+  })
+}
+
 function fillWindow(center) {
   if (!stripEls.length || cancelled) return
   const lo = Math.max(0, center - WINDOW_BEHIND)
@@ -517,6 +581,12 @@ function pump() {
       if (cancelled) return
       const i = Number(img.dataset.idx)
       pending.value[i] = false
+      // The settled page may have changed height (placeholder
+      // → real size, or the retry plate swapping in on the
+      // next tick): re-pin to the reading anchor if it sits
+      // above it, now and again after Vue's flush.
+      restoreAnchor(i)
+      nextTick(() => restoreAnchor(i))
       // Count each page once, however many attempts it took
       // (alternate swap, retry plate) to settle.
       if (!counted.has(i)) {
@@ -646,6 +716,7 @@ async function initStrip() {
       for (const e of entries) {
         if (!e.isIntersecting) continue
         const i = Number(e.target.dataset.idx)
+        updateAnchor()
         // The preload window follows whatever is on screen.
         fillWindow(i)
         if (i > maxSeen.value) {
@@ -664,6 +735,7 @@ async function initStrip() {
   // jumping back in is fast (item 4); the window follows from
   // there via the observer and the scrubber.
   fillWindow(resumePage.value || 0)
+  updateAnchor()
 }
 
 function resumeStrip() {
@@ -672,22 +744,29 @@ function resumeStrip() {
   const img = els[resumePage.value]
   if (img) img.scrollIntoView({ block: 'start', behavior: 'smooth' })
   resumePage.value = 0
+  requestAnimationFrame(updateAnchor)
 }
 
 // Item 1: the URL names the page — #/chapter/<id>?p=<n>
 // (1-based). An explicit ?p= beats saved progress on load;
-// while reading, the URL follows the current page via
-// router.replace (never push: no history spam).
-function urlPageIdx() {
-  const n = Number(route.query.p)
-  if (!Number.isInteger(n) || n < 1) return -1
-  return n - 1
-}
+// while reading, the URL follows the current page. The write
+// goes through history.replaceState, NOT router.replace:
+// the router's scroll handling answers every query-only
+// navigation with window.scrollTo({ top: 0 }), which yanks
+// a window-scrolled strip back to page 1 on every page turn
+// (invisible in zen, where the window never scrolls).
+// replaceState rewrites the hash with no navigation at all —
+// nothing scrolls, no route watcher fires.
+let followedP = null
 function followPage(idx) {
   if (!ch.value || route.params.id !== props.id) return
   const p = String(idx + 1)
-  if (route.query.p === p) return
-  router.replace({ query: { ...route.query, p } }).catch(() => {})
+  if (route.query.p === p || followedP === p) return
+  followedP = p
+  const [path, qs] = window.location.hash.slice(1).split('?')
+  const params = new URLSearchParams(qs || '')
+  params.set('p', p)
+  history.replaceState(history.state, '', `#${path}?${params.toString()}`)
 }
 
 async function load() {
@@ -713,6 +792,8 @@ async function load() {
   pageIdx.value = 0
   resumePage.value = 0
   maxSeen.value = 0
+  followedP = null
+  anchor = null
   advancedOnce = false
   try {
     ch.value = await chapterDetail(props.id)
@@ -762,6 +843,7 @@ function scrubStrip(i) {
   if (els[i]) els[i].scrollIntoView({ block: 'start' })
   // The preload window follows the jump (item 4).
   fillWindow(i)
+  requestAnimationFrame(updateAnchor)
 }
 
 // Retry plate tap (item 3): re-queue the page through the
@@ -851,12 +933,17 @@ watch(
   },
 )
 document.addEventListener('keydown', onKey)
+// Capture-phase: catches scrolls from the zen container and
+// the window alike, keeping the load-stability anchor fresh.
+document.addEventListener('scroll', onScrollCapture, { capture: true, passive: true })
 window.addEventListener('wheel', onWheelIntent, { passive: true })
 window.addEventListener('touchstart', onTouchStart, { passive: true })
 window.addEventListener('touchmove', onTouchMove, { passive: true })
 onBeforeUnmount(() => {
   cancelled = true
   clearTimeout(chromeTimer)
+  cancelAnimationFrame(anchorRaf)
+  document.removeEventListener('scroll', onScrollCapture, { capture: true })
   window.removeEventListener('wheel', onWheelIntent)
   window.removeEventListener('touchstart', onTouchStart)
   window.removeEventListener('touchmove', onTouchMove)

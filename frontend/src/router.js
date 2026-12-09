@@ -27,7 +27,15 @@ export default createRouter({
     { path: '/series/:id', name: 'series', component: Series, props: true },
     { path: '/chapter/:id', name: 'chapter', component: Reader, props: true },
   ],
-  scrollBehavior() {
+  // Query-only navigations — same route name AND same params,
+  // only the query differs (browse filter replaces, the MAL
+  // return param strip, ?p= page-follow writes) — must never
+  // scroll: they happen in place, mid-reading or mid-filtering,
+  // and a scroll reset there reads as a yank to the top. Real
+  // navigations (including chapter → chapter, where the params
+  // change) still start at the top.
+  scrollBehavior(to, from) {
+    if (from.name && to.name === from.name && JSON.stringify(to.params) === JSON.stringify(from.params)) return false
     return { top: 0 }
   },
 })

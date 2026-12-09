@@ -877,6 +877,11 @@ details.settings legend {
   display: grid;
   gap: 0;
   justify-items: center;
+  /* Reader.vue anchors the strip by hand on page loads (a
+     placeholder-height page above the reading position must
+     not shift it); native scroll anchoring stays out of the
+     way so the two never double-correct. */
+  overflow-anchor: none;
   /* Clear the fixed .stripbar so the last page is never
      permanently covered by it. */
   padding-bottom: calc(2.75rem + env(safe-area-inset-bottom));
