@@ -245,6 +245,13 @@ h3 {
   transform: none;
 }
 
+/* Iconoir glyphs (components/Icon.vue): sit on the text
+   baseline when inline, never stretch in flex rows. */
+.icon {
+  vertical-align: -0.16em;
+  flex: none;
+}
+
 /* hero */
 .hero {
   padding: 3.2rem 0 2.6rem;
@@ -1222,18 +1229,27 @@ details.settings legend {
   min-width: 0;
 }
 
-/* surprise button placement */
-.kicker .surprise {
-  margin-left: auto;
+/* surprise dice: a compact icon button in the filters row */
+.filters-toggle-row .surprise {
+  margin-left: 0.5rem;
+  padding-left: 0.7rem;
+  padding-right: 0.7rem;
+}
+.surprise.rolling svg {
+  animation: surprise-roll 0.9s ease-in-out infinite;
+}
+@keyframes surprise-roll {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
 }
 @media (max-width: 43.99rem) {
   .kicker {
     flex-wrap: wrap;
     row-gap: 0.6rem;
-  }
-  .kicker .surprise {
-    margin-left: 0;
-    flex: 1 1 100%;
   }
 }
 
