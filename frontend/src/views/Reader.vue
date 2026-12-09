@@ -255,24 +255,38 @@
       </nav>
     </Transition>
 
-    <!-- strip mode: page scrubber + loaded count in a fixed
-         bottom bar, reachable while scrolling the strip -->
+    <!-- strip mode: loaded count in a fixed bottom bar,
+         reachable while scrolling the strip. (The page
+         scrubber that used to sit here is the vertical
+         progress rail below now — the horizontal slider was
+         squeezed by the bar and tracked the wrong scroll.) -->
     <Transition name="stripbar">
       <div v-if="store.readMode === 'strip' && !zenMode" class="stripbar">
         <span class="pcount" role="status">{{ loaded }} / {{ total }} pages</span>
-        <input
-          v-if="total > 1"
-          class="scrub"
-          type="range"
-          min="0"
-          :max="total - 1"
-          step="1"
-          :value="maxSeen"
-          aria-label="Jump to page"
-          @input="scrubStrip(Number($event.target.value))"
-        />
       </div>
     </Transition>
+
+    <!-- strip mode: vertical progress rail on the right edge.
+         Driven by the same observer state that drives ?p=
+         (maxSeen), never by scroll events. Dragging it scrubs
+         through scrubStrip, so the preload window sweeps the
+         pages it passes — the force-load gesture the old
+         slider allowed. Decorative-plus-control: the stripbar
+         count stays the accessible position readout. -->
+    <div
+      v-if="store.readMode === 'strip' && total > 1"
+      class="prail"
+      :class="{ zen: zenMode }"
+      aria-hidden="true"
+      @pointerdown="onRailDown"
+      @pointermove="onRailMove"
+      @pointerup="onRailEnd"
+      @pointercancel="onRailEnd"
+    >
+      <span class="prail-track"></span>
+      <i :style="{ height: railPct + '%' }"></i>
+      <span class="prail-thumb" :style="{ top: railPct + '%' }"></span>
+    </div>
 
     <button v-if="resumePage > 0 && store.readMode === 'strip' && !zenMode" class="resume-fab" type="button" @click="resumeStrip">
       Resume · {{ resumePage + 1 }} / {{ total }}
@@ -844,6 +858,39 @@ function scrubStrip(i) {
   // The preload window follows the jump (item 4).
   fillWindow(i)
   requestAnimationFrame(updateAnchor)
+}
+
+// ---- strip progress rail ----
+// Fill = furthest page reached (maxSeen, the same state that
+// drives ?p=) over the chapter length. While dragging, the
+// fill follows the pointer instead, and every move scrubs —
+// so a drag across the rail sweeps fillWindow across the
+// chapter and force-loads the pages it passes, exactly like
+// dragging the old stripbar slider did.
+const railDragFrac = ref(null)
+const railPct = computed(() => {
+  const f = railDragFrac.value ?? (total.value ? (maxSeen.value + 1) / total.value : 0)
+  return Math.min(100, Math.max(0, f * 100))
+})
+function railFraction(e) {
+  const r = e.currentTarget.getBoundingClientRect()
+  if (!r.height) return 0
+  return Math.min(1, Math.max(0, (e.clientY - r.top) / r.height))
+}
+function railScrub(e) {
+  const f = railFraction(e)
+  railDragFrac.value = f
+  if (total.value > 1) scrubStrip(Math.round(f * (total.value - 1)))
+}
+function onRailDown(e) {
+  e.currentTarget.setPointerCapture(e.pointerId)
+  railScrub(e)
+}
+function onRailMove(e) {
+  if (railDragFrac.value !== null) railScrub(e)
+}
+function onRailEnd() {
+  railDragFrac.value = null
 }
 
 // Retry plate tap (item 3): re-queue the page through the
