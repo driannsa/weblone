@@ -1,6 +1,12 @@
 package eu.kanade.tachiyomi.extension.en.weebclone
 
+import android.app.Application
+import android.content.SharedPreferences
+import androidx.preference.ListPreference
+import androidx.preference.PreferenceScreen
+import androidx.preference.SwitchPreferenceCompat
 import eu.kanade.tachiyomi.network.GET
+import eu.kanade.tachiyomi.source.ConfigurableSource
 import eu.kanade.tachiyomi.source.model.Filter
 import eu.kanade.tachiyomi.source.model.FilterList
 import eu.kanade.tachiyomi.source.model.MangasPage
@@ -22,7 +28,7 @@ import java.net.URLEncoder
  * CDN hosts are never contacted directly, which keeps it working on
  * networks that block manga sites/CDNs outright.
  */
-class WeebClone : HttpSource() {
+class WeebClone : HttpSource(), ConfigurableSource {
 
     override val name = "WeebClone"
 
@@ -36,12 +42,70 @@ class WeebClone : HttpSource() {
 
     private val json = Json { ignoreUnknownKeys = true }
 
+    // The settings screen persists to the "source_<id>" preferences file
+    // (the app points the preference manager at it); read the same file
+    // back here. The Application is reached reflectively so the extension
+    // needs no dependency-injection framework; any failure just falls
+    // back to the defaults below.
+    private val preferences: SharedPreferences? by lazy {
+        try {
+            val app = Class.forName("android.app.ActivityThread")
+                .getMethod("currentApplication")
+                .invoke(null) as? Application
+            app?.getSharedPreferences("source_$id", 0x0000)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     /**
      * Route an upstream image URL through our /img proxy so the reader
-     * never touches upstream CDN hosts directly.
+     * never touches upstream CDN hosts directly. A width of 0 asks the
+     * proxy for the original image (no resize).
      */
-    private fun proxied(raw: String, w: Int): String =
-        "$baseUrl/img?u=${URLEncoder.encode(raw, "UTF-8")}&w=$w"
+    private fun proxied(raw: String, w: Int): String {
+        val u = URLEncoder.encode(raw, "UTF-8")
+        return if (w > 0) "$baseUrl/img?u=$u&w=$w" else "$baseUrl/img?u=$u"
+    }
+
+    // ============================== Settings ==============================
+
+    override fun setupPreferenceScreen(screen: PreferenceScreen) {
+        ListPreference(screen.context).apply {
+            key = PREF_IMAGE_QUALITY
+            title = "Image quality"
+            entries = arrayOf("600px - fastest", "900px - balanced", "1200px - sharp", "Original - full size")
+            entryValues = arrayOf("600", "900", "1200", "0")
+            setDefaultValue(IMAGE_QUALITY_DEFAULT)
+            summary = "%s"
+        }.also(screen::addPreference)
+
+        SwitchPreferenceCompat(screen.context).apply {
+            key = PREF_DATA_SAVER
+            title = "Data saver"
+            summary = "Force 600px images regardless of the quality setting. Applies to downloads too."
+            setDefaultValue(false)
+        }.also(screen::addPreference)
+
+        ListPreference(screen.context).apply {
+            key = PREF_COVER_QUALITY
+            title = "Cover quality"
+            entries = arrayOf("600px", "Original")
+            entryValues = arrayOf("600", "0")
+            setDefaultValue(COVER_QUALITY_DEFAULT)
+            summary = "%s"
+        }.also(screen::addPreference)
+    }
+
+    private fun pageWidth(): Int {
+        if (preferences?.getBoolean(PREF_DATA_SAVER, false) == true) return 600
+        return preferences?.getString(PREF_IMAGE_QUALITY, IMAGE_QUALITY_DEFAULT)
+            ?.toIntOrNull() ?: 900
+    }
+
+    private fun coverWidth(): Int =
+        preferences?.getString(PREF_COVER_QUALITY, COVER_QUALITY_DEFAULT)
+            ?.toIntOrNull() ?: 600
 
     // ============================== Popular ==============================
 
@@ -86,7 +150,7 @@ class WeebClone : HttpSource() {
             SManga.create().apply {
                 url = "/api/series/${dto.series_id}"
                 title = dto.series_title.normalizedTitle()
-                thumbnail_url = proxied(dto.cover, 600)
+                thumbnail_url = proxied(dto.cover, coverWidth())
             }
         }
         return MangasPage(mangas, hasNextPage = items.isNotEmpty())
@@ -158,7 +222,7 @@ class WeebClone : HttpSource() {
             SManga.create().apply {
                 url = "/api/series/${dto.id}"
                 title = dto.title.normalizedTitle()
-                thumbnail_url = proxied(dto.cover, 600)
+                thumbnail_url = proxied(dto.cover, coverWidth())
                 genre = dto.tags.joinToString(", ")
                 status = dto.status.toStatus()
             }
@@ -235,7 +299,7 @@ class WeebClone : HttpSource() {
         val dto = json.decodeFromString<SeriesDto>(response.body!!.string())
         return SManga.create().apply {
             title = dto.title.normalizedTitle()
-            thumbnail_url = proxied(dto.cover, 600)
+            thumbnail_url = proxied(dto.cover, coverWidth())
             author = dto.author
             artist = dto.author
             description = dto.description
@@ -296,7 +360,7 @@ class WeebClone : HttpSource() {
         val dto = json.decodeFromString<ChapterDto>(response.body!!.string())
         return dto.pages.mapIndexed { index, raw ->
             // pages[] are raw upstream CDN URLs — proxy them.
-            Page(index, imageUrl = proxied(raw, 1200))
+            Page(index, imageUrl = proxied(raw, pageWidth()))
         }
     }
 
@@ -371,6 +435,12 @@ class WeebClone : HttpSource() {
     }
 
     companion object {
+        private const val PREF_IMAGE_QUALITY = "imageQuality"
+        private const val IMAGE_QUALITY_DEFAULT = "900"
+        private const val PREF_DATA_SAVER = "dataSaver"
+        private const val PREF_COVER_QUALITY = "coverQuality"
+        private const val COVER_QUALITY_DEFAULT = "600"
+
         private val CHAPTER_NUMBER_REGEX = Regex("""(\d+(?:\.\d+)?)""")
 
         // Same 32 genres as the website's Browse page (/api/genres).
