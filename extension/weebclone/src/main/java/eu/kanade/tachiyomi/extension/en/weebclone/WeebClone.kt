@@ -20,6 +20,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrl
 import okhttp3.Request
 import okhttp3.Response
 import rx.Observable
+import uy.kohesive.injekt.Injekt
+import uy.kohesive.injekt.api.get
 import java.net.URLEncoder
 
 /**
@@ -44,18 +46,9 @@ class WeebClone : HttpSource(), ConfigurableSource {
 
     // The settings screen persists to the "source_<id>" preferences file
     // (the app points the preference manager at it); read the same file
-    // back here. The Application is reached reflectively so the extension
-    // needs no dependency-injection framework; any failure just falls
-    // back to the defaults below.
-    private val preferences: SharedPreferences? by lazy {
-        try {
-            val app = Class.forName("android.app.ActivityThread")
-                .getMethod("currentApplication")
-                .invoke(null) as? Application
-            app?.getSharedPreferences("source_$id", 0x0000)
-        } catch (e: Exception) {
-            null
-        }
+    // back here.
+    private val preferences: SharedPreferences by lazy {
+        Injekt.get<Application>().getSharedPreferences("source_$id", 0x0000)
     }
 
     /**
@@ -98,13 +91,13 @@ class WeebClone : HttpSource(), ConfigurableSource {
     }
 
     private fun pageWidth(): Int {
-        if (preferences?.getBoolean(PREF_DATA_SAVER, false) == true) return 600
-        return preferences?.getString(PREF_IMAGE_QUALITY, IMAGE_QUALITY_DEFAULT)
+        if (preferences.getBoolean(PREF_DATA_SAVER, false)) return 600
+        return preferences.getString(PREF_IMAGE_QUALITY, IMAGE_QUALITY_DEFAULT)
             ?.toIntOrNull() ?: 900
     }
 
     private fun coverWidth(): Int =
-        preferences?.getString(PREF_COVER_QUALITY, COVER_QUALITY_DEFAULT)
+        preferences.getString(PREF_COVER_QUALITY, COVER_QUALITY_DEFAULT)
             ?.toIntOrNull() ?: 600
 
     // ============================== Popular ==============================
