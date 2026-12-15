@@ -102,3 +102,19 @@ func TestChapterKey(t *testing.T) {
 }
 
 func f64(v float64) *float64 { return &v }
+
+func TestPrettyTitle(t *testing.T) {
+	cases := map[string]string{
+		"castoff magic tool researcher is actually an srank mage": "Castoff Magic Tool Researcher Is Actually An Srank Mage",
+		"the dark mages return to enlistment":                      "The Dark Mages Return To Enlistment",
+		"KILLER'S FAMILIA":                                         "KILLER'S FAMILIA",
+		"Dead Mount Death Play":                                    "Dead Mount Death Play",
+		"i'm glad they kicked me":                                  "I'm Glad They Kicked Me",
+		"re-zero kara":                                             "Re-Zero Kara",
+	}
+	for in, want := range cases {
+		if got := PrettyTitle(in); got != want {
+			t.Errorf("PrettyTitle(%q) = %q, want %q", in, got, want)
+		}
+	}
+}

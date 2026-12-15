@@ -237,3 +237,8 @@ freshness + scanlator credits. Owner A/B at gate.
   stand-in; svcLatest page1 prepends Suki fail-soft, dedupe canonical.
   Live /api/latest/1: 49 items (18 projectsuki, 31 weebcentral).
   DeepSeek via Token Lab review: looks fine, track flaky httpapi test.
+- 2026-12-15 Owner report: browse titles all-lowercase. Fix 1.0.26:
+  textutil.PrettyTitle title-cases all-lowercase display titles only
+  (intentional casing untouched), applied browse/latest/hot/search/
+  detail; cache keys bumped browse2/hot2/latest2 (persistent L2 cache
+  served stale casing). Live browse 320 items, 0 all-lowercase.

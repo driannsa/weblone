@@ -134,3 +134,36 @@ func ChapterKey(ch source.Chapter, batchMax float64) (string, float64) {
 
 // Un trims and HTML-unescapes a scraped text fragment.
 func Un(s string) string { return strings.TrimSpace(html.UnescapeString(s)) }
+
+// PrettyTitle title-cases all-lowercase titles for display
+// ("castoff magic tool researcher..." -> "Castoff Magic Tool
+// Researcher..."). Titles with any uppercase letter are returned
+// untouched — intentional casing (KILLER'S FAMILIA, romaji, etc.)
+// is the source's call.
+func PrettyTitle(t string) string {
+	for _, r := range t {
+		if unicode.IsUpper(r) {
+			return t
+		}
+	}
+	words := strings.Fields(t)
+	for i, w := range words {
+		words[i] = prettyWord(w)
+	}
+	return strings.Join(words, " ")
+}
+
+func prettyWord(w string) string {
+	parts := strings.Split(w, "-")
+	for i, p := range parts {
+		r := []rune(p)
+		for j, c := range r {
+			if unicode.IsLetter(c) {
+				r[j] = unicode.ToUpper(c)
+				break
+			}
+		}
+		parts[i] = string(r)
+	}
+	return strings.Join(parts, "-")
+}
