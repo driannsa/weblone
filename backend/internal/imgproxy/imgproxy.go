@@ -11,6 +11,7 @@ package imgproxy
 import (
 	"bytes"
 	"container/list"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"image/jpeg"
@@ -152,6 +153,18 @@ func writeErr(w http.ResponseWriter, code int, msg string) {
 
 func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 	raw := r.URL.Query().Get("u")
+	if raw == "" && strings.HasPrefix(r.URL.Path, "/i/") {
+		// Opaque form: /i/<base64url(target)> — the upstream
+		// hostname never appears in the URL, so URL filters on
+		// filtered networks (college FortiGuard, 2026-12-15)
+		// have no blocked name to match. Same allowlist below.
+		decoded, err := base64.RawURLEncoding.DecodeString(strings.TrimPrefix(r.URL.Path, "/i/"))
+		if err != nil {
+			writeErr(w, 400, "bad image token")
+			return
+		}
+		raw = string(decoded)
+	}
 	if raw == "" {
 		writeErr(w, 400, "missing u")
 		return
