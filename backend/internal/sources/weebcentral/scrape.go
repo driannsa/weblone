@@ -489,7 +489,7 @@ func (s *Source) seriesDetail(id string) (*SeriesDetail, error) {
 	} else if m := reSeriesSlug.FindStringSubmatch(htmlBody); m != nil {
 		slug = m[2]
 	}
-	title := id
+	title := "" // never fall back to the id: it poisons display_title
 	if m := reTitle.FindStringSubmatch(htmlBody); m != nil {
 		title = textutil.Un(m[1])
 	}

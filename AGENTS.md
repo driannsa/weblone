@@ -242,3 +242,11 @@ freshness + scanlator credits. Owner A/B at gate.
   (intentional casing untouched), applied browse/latest/hot/search/
   detail; cache keys bumped browse2/hot2/latest2 (persistent L2 cache
   served stale casing). Live browse 320 items, 0 all-lowercase.
+- 2026-12-16 Owner report: One Piece title = source ULID. Cause:
+  weebcentral scrape title fallback `title := id` when <title> parse
+  missed; RefreshSeriesDisplay overwrote good display_title. Fix
+  1.0.27: fallback "", store ignores ULID-like titles on refresh.
+  DB repair: 6/7 ULID-title rows restored from source title_raw
+  (One Piece, Re:Monster, ...), 1 no candidate left; ULID aliases
+  removed (260 legit 26-char aliases accidentally swept by glob,
+  restored from backup weeb.db.bak-2026-12-16).

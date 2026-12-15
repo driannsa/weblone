@@ -5,6 +5,7 @@ package store
 // never stored; they flow through the image proxy.
 
 import (
+	"regexp"
 	"crypto/rand"
 	"database/sql"
 	"encoding/json"
@@ -541,8 +542,14 @@ func (s *Store) SetSeriesMalID(id string, malID int64) {
 	s.db.Exec(`UPDATE series SET mal_id=? WHERE id=?`, malID, id)
 }
 
-// refreshSeriesDisplay copies display fields from the preferred source copy.
+var reULIDLike = regexp.MustCompile(`^[0-9A-HJKMNP-TV-Z]{26}$`)
+
+// RefreshSeriesDisplay copies display fields; a ULID-like title is
+// a scraper fallback artifact, never a real title — keep the old one.
 func (s *Store) RefreshSeriesDisplay(canonicalID string, from source.Series) {
+	if reULIDLike.MatchString(from.Title) {
+		from.Title = ""
+	}
 	s.db.Exec(`UPDATE series SET
 		display_title=CASE WHEN ?='' THEN display_title ELSE ? END,
 		author=CASE WHEN ?='' THEN author ELSE ? END,
