@@ -87,3 +87,33 @@ func TestConditionalGETPassthrough(t *testing.T) {
 		t.Fatal("no-store response was cached")
 	}
 }
+
+// Regression (2026-12-15): an ETagged body larger than
+// maxETagBody must reach the caller whole. The probe read used
+// to return only the first maxETagBody+1 bytes, truncating
+// every manga page image over 1 MiB.
+func TestConditionalGETOversizedBodyNotTruncated(t *testing.T) {
+	full := strings.Repeat("x", maxETagBody+12345)
+	base := roundTripFunc(func(r *http.Request) (*http.Response, error) {
+		return &http.Response{
+			StatusCode: http.StatusOK, Proto: "HTTP/1.1",
+			Header:  http.Header{"Etag": {`"big"`}},
+			Body:    io.NopCloser(strings.NewReader(full)),
+			Request: r,
+		}, nil
+	})
+	tr := &Transport{Base: base, Sleep: func(time.Duration) {}}
+	client := &http.Client{Transport: tr}
+	resp, err := client.Get("http://upstream.test/page.png")
+	if err != nil {
+		t.Fatal(err)
+	}
+	body, err := io.ReadAll(resp.Body)
+	resp.Body.Close()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(body) != len(full) {
+		t.Fatalf("body = %d bytes, want full %d (truncated at probe limit)", len(body), len(full))
+	}
+}

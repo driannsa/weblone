@@ -154,9 +154,8 @@ func (s *Server) cachedJSON(key string, ttl time.Duration, fetch func() (any, er
 					}
 				}
 			}()
-		} else {
-			apiCache.Unlock()
 		}
+		apiCache.Unlock()
 		return e.data, nil
 	}
 	// L2 (perf plan P3.1): the persistent SQLite response cache

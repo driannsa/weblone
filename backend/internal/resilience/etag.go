@@ -93,11 +93,23 @@ func (t *Transport) conditional(req *http.Request, resp *http.Response) (*http.R
 			return resp, nil
 		}
 		body, err := io.ReadAll(io.LimitReader(resp.Body, maxETagBody+1))
-		resp.Body.Close()
 		if err != nil {
+			resp.Body.Close()
 			return nil, err
 		}
-		if len(body) <= maxETagBody {
+		if len(body) > maxETagBody {
+			// Oversized: not cached, but the caller must still get
+			// the FULL body — returning only the probed prefix
+			// truncates large images (2026-12-15: PNG pages over
+			// 1 MiB were served cut at maxETagBody+1 bytes).
+			rest, err := io.ReadAll(resp.Body)
+			resp.Body.Close()
+			if err != nil {
+				return nil, err
+			}
+			body = append(body, rest...)
+		} else {
+			resp.Body.Close()
 			t.etags.put(key, &etagEntry{etag: etag, header: resp.Header.Clone(), body: body})
 		}
 		out := *resp
