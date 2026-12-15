@@ -226,3 +226,14 @@ freshness + scanlator credits. Owner A/B at gate.
   PLAN swap annotation (above), pagedims test empty-search guard (panic
   was test indexing items[0] unchecked; prod svcSearch returns empty
   list), commit 1.0.24. Gaps recorded in STATUS.
+- 2026-12-15 Muse (proactive check): ProjectSuki homepage IS a Latest
+  Chapters feed — SSR, ~30 entries with series/chapter/group/language/cover,
+  mainstream English manhwa at check time. So closing the Latest/Hot gap is
+  feasible: implement ListSource.Latest() on projectsuki adapter parsing
+  homepage, merge in svcLatest with WeebCentral (dedupe by canonical series).
+  Awaiting Owner yes/no; extension left as-is at Owner order same day.
+- 2026-12-15 Owner yes: Suki Latest wired, live 1.0.25. Adapter
+  Latest() parses homepage items (English-only, page>1 empty), Hot()
+  stand-in; svcLatest page1 prepends Suki fail-soft, dedupe canonical.
+  Live /api/latest/1: 49 items (18 projectsuki, 31 weebcentral).
+  DeepSeek via Token Lab review: looks fine, track flaky httpapi test.

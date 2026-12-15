@@ -395,3 +395,75 @@ func (Source) Pages(ctx context.Context, sourceChapterID string) ([]string, erro
 	}
 	return psPageURLs(bookID, m[2], count), nil
 }
+
+// ---------- latest feed (homepage Latest Chapters, SSR) ----------
+
+var (
+	psReLatestCover = regexp.MustCompile(`<a href="/book/(\d+)"><img[^>]*src="([^"]+)" title="([^"]*)"`)
+	psReLatestRead  = regexp.MustCompile(`<a class="inherit-color" href="/read/(\d+)/(\d+)/1"[^>]*>\s*Chapter\s+([\d.]+)</a>`)
+	psReLatestGroup = regexp.MustCompile(`<a class="inherit-color" href="/group/\d+">([^<]+)</a>`)
+)
+
+func psParseLatest(htmlBody string) []source.Update {
+	out := []source.Update{}
+	for _, chunk := range strings.Split(htmlBody, `<div class="item `) {
+		cov := psReLatestCover.FindStringSubmatch(chunk)
+		read := psReLatestRead.FindStringSubmatch(chunk)
+		if cov == nil || read == nil || cov[1] != read[1] {
+			continue
+		}
+		if !strings.Contains(chunk, " English") {
+			continue
+		}
+		bookID, cover, title, chapterID, num := cov[1], cov[2], cov[3], read[2], read[3]
+		chTitle := ""
+		if g := psReLatestGroup.FindStringSubmatch(chunk); g != nil {
+			chTitle = "(" + strings.TrimSpace(textutil.Un(g[1])) + ")"
+		}
+		out = append(out, source.Update{
+			Series: source.Series{
+				SourceID: "projectsuki", SourceSeriesID: bookID,
+				URL: psBase + "/book/" + bookID, Title: textutil.Un(title),
+				CoverURL: cover,
+			},
+			Chapter: source.Chapter{
+				SourceID: "projectsuki", SourceSeriesID: bookID,
+				SourceChapterID: bookID + "/" + chapterID,
+				Label:           "Chapter " + num, Title: chTitle,
+			},
+		})
+	}
+	return out
+}
+
+// Latest serves the homepage Latest Chapters feed (page 1 only;
+// the homepage has no pagination, later pages return empty).
+func (Source) Latest(ctx context.Context, page int) ([]source.Update, error) {
+	if page > 1 {
+		return []source.Update{}, nil
+	}
+	body, err := psGet(ctx, "/")
+	if err != nil {
+		return nil, err
+	}
+	return psParseLatest(body), nil
+}
+
+// Hot has no dedicated Suki list; latest-feed series stand in.
+// svcHot does not call this today (WeebCentral-only).
+func (s Source) Hot(ctx context.Context, sort string) ([]source.Series, error) {
+	ups, err := s.Latest(ctx, 1)
+	if err != nil {
+		return nil, err
+	}
+	out := []source.Series{}
+	seen := map[string]bool{}
+	for _, u := range ups {
+		if seen[u.Series.SourceSeriesID] {
+			continue
+		}
+		seen[u.Series.SourceSeriesID] = true
+		out = append(out, u.Series)
+	}
+	return out, nil
+}

@@ -212,7 +212,17 @@ func (s *Server) svcLatest(ctx context.Context, page int) ([]updateOut, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Project Suki same-day uploads first on page 1 (Owner pick
+	// 2026-12-15: scanlator-direct freshness), fail-soft.
+	if page <= 1 {
+		if ps, ok := source.Get("projectsuki").(source.ListSource); ok {
+			if psUps, perr := ps.Latest(ctx, 1); perr == nil {
+				ups = append(psUps, ups...)
+			}
+		}
+	}
 	out := make([]updateOut, 0, len(ups))
+	seenSeries := map[string]bool{}
 	for _, u := range ups {
 		cid, err := s.engine.IngestSeries(ctx, u.Series)
 		title, cover := u.Series.Title, u.Series.CoverURL
@@ -221,8 +231,12 @@ func (s *Server) svcLatest(ctx context.Context, page int) ([]updateOut, error) {
 				title, cover = row.DisplayTitle, row.CoverURL
 			}
 		} else {
-			cid = u.Series.SourceSeriesID
+			cid = u.Series.SourceID + ":" + u.Series.SourceSeriesID
 		}
+		if seenSeries[cid] {
+			continue
+		}
+		seenSeries[cid] = true
 		out = append(out, updateOut{
 			SeriesID: cid, SeriesTitle: title, Cover: cover,
 			ChapterID: u.Chapter.SourceChapterID, Source: u.Series.SourceID,
