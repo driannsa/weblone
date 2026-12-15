@@ -220,9 +220,18 @@ export function browse({
   return api('/api/browse?' + qs)
 }
 
-/** Image URL through the Go proxy. w=0 serves the original. */
+/**
+ * Image URL through the Go proxy. w=0 serves the original.
+ * Opaque form (/i/<base64url>): the upstream hostname never
+ * appears in the URL, so URL filters on filtered networks
+ * (college FortiGuard) have no blocked name to match.
+ */
 export function px(u, w = 0) {
-  return '/img?u=' + encodeURIComponent(u) + (w ? `&w=${w}` : '')
+  const bytes = new TextEncoder().encode(u)
+  let bin = ''
+  bytes.forEach((b) => { bin += String.fromCharCode(b) })
+  const token = btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  return '/i/' + token + (w ? `?w=${w}` : '')
 }
 
 /**

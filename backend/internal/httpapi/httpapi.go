@@ -695,6 +695,9 @@ func (s *Server) Handler() http.Handler {
 	})
 
 	mux.HandleFunc("GET /img", s.img)
+	// Opaque image URLs (/i/<base64url>) hide upstream hostnames
+	// from URL filters; see imgproxy.Handler.
+	mux.HandleFunc("GET /i/{token}", s.img)
 
 	// frontend SPA (built by bun/vite into ./frontend/dist)
 	dist := "./frontend/dist"

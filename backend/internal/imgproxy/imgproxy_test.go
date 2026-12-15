@@ -2,6 +2,7 @@ package imgproxy
 
 import (
 	"bytes"
+	"encoding/base64"
 	"fmt"
 	"image"
 	"image/color"
@@ -184,5 +185,29 @@ func TestFetchRetryOn5xx(t *testing.T) {
 	}
 	if calls != 1 {
 		t.Fatalf("4xx fetched %d times, want exactly 1 (no retry)", calls)
+	}
+}
+
+// Opaque /i/<base64url> URLs (2026-12-15): the upstream
+// hostname must not appear in the request URL, and the image
+// must still serve; a garbage token is a clean 400.
+func TestOpaqueImageURL(t *testing.T) {
+	p := testProxy(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(pngBytes(t, 800, 600))
+	}))
+	token := base64.RawURLEncoding.EncodeToString([]byte("https://cdn.example.test/pic.png"))
+	if strings.Contains(token, "cdn.example.test") {
+		t.Fatal("token leaks upstream hostname")
+	}
+	rec := httptest.NewRecorder()
+	p.Handler(rec, httptest.NewRequest("GET", "/i/"+token+"?w=400", nil))
+	if rec.Code != 200 {
+		t.Fatalf("opaque /i/ = %d, want 200", rec.Code)
+	}
+	rec = httptest.NewRecorder()
+	p.Handler(rec, httptest.NewRequest("GET", "/i/!!!not-base64!!!", nil))
+	if rec.Code != 400 {
+		t.Fatalf("garbage token = %d, want 400", rec.Code)
 	}
 }
