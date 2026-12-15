@@ -5,12 +5,15 @@
 //     optional disk tier (P4.5, see diskcache.go)
 //   - singleflight: concurrent requests for the same image share one fetch
 //   - optional downscale (?w=px) via Lanczos, re-encoded as JPEG q82
-//   - immutable long-lived cache headers (URLs are content-addressed)
+//   - week-long cache headers with ETag revalidation (not immutable:
+//     served bytes for a URL can change when a bug is fixed)
 package imgproxy
 
 import (
 	"bytes"
 	"container/list"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/base64"
 	"encoding/json"
 	"fmt"
@@ -183,7 +186,7 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 	key := fmt.Sprintf("%s|w=%d", raw, width)
 
 	if body, ctype, ok := p.cache.get(key); ok {
-		serveImg(w, body, ctype, "HIT")
+		serveImg(w, r, body, ctype, "HIT")
 		return
 	}
 
@@ -222,14 +225,27 @@ func (p *Proxy) Handler(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	pair := v.([3]any)
-	serveImg(w, pair[0].([]byte), pair[1].(string), pair[2].(string))
+	serveImg(w, r, pair[0].([]byte), pair[1].(string), pair[2].(string))
 }
 
-func serveImg(w http.ResponseWriter, body []byte, ctype string, cacheStatus string) {
-	w.Header().Set("Content-Type", ctype)
-	w.Header().Set("Cache-Control", "public, max-age=31536000, immutable")
-	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
+func serveImg(w http.ResponseWriter, r *http.Request, body []byte, ctype string, cacheStatus string) {
+	// NOT immutable (2026-12-15): the URL is content-addressed
+	// only as long as our bytes for it never change — the ETag
+	// truncation bug proved they can, and immutable year-long
+	// caching pinned the broken copies in browsers. A week of
+	// freshness plus ETag revalidation keeps repeat reads fast
+	// and lets fixed bytes replace bad ones.
+	sum := sha256.Sum256(body)
+	etag := `"` + hex.EncodeToString(sum[:16]) + `"`
+	w.Header().Set("ETag", etag)
+	w.Header().Set("Cache-Control", "public, max-age=604800, stale-while-revalidate=86400")
 	w.Header().Set("X-Cache", cacheStatus)
+	if r.Header.Get("If-None-Match") == etag {
+		w.WriteHeader(http.StatusNotModified)
+		return
+	}
+	w.Header().Set("Content-Type", ctype)
+	w.Header().Set("Content-Length", strconv.Itoa(len(body)))
 	w.Write(body)
 }
 
