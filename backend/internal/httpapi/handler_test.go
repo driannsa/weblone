@@ -183,6 +183,50 @@ func TestCachedJSONLayers(t *testing.T) {
 	}
 }
 
+// Regression (2026-12-15): the stale-while-revalidate branch
+// returned while still holding apiCache's write lock, so every
+// later cachedJSON call blocked forever and /api/hot + /api/latest
+// hung until the container was restarted. A stale hit must leave
+// the mutex free for the next caller.
+func TestCachedJSONStaleRefreshDoesNotDeadlock(t *testing.T) {
+	srv, _ := handlerTestServer(t)
+	key := "test:cachedjson-stale"
+	ttl := time.Minute
+	apiCache.Lock()
+	apiCache.m[key] = apiCacheEntry{
+		data: []byte(`{"v":"stale"}`),
+		exp:  time.Now().Add(-ttl / 2), // stale, younger than 2×TTL
+	}
+	apiCache.Unlock()
+	defer func() {
+		apiCache.Lock()
+		delete(apiCache.m, key)
+		delete(apiCache.refreshin, key)
+		apiCache.Unlock()
+	}()
+	fetch := func() (any, error) {
+		return map[string]string{"v": "fresh"}, nil
+	}
+	done := make(chan error, 1)
+	go func() {
+		for i := 0; i < 3; i++ {
+			if _, err := srv.cachedJSON(key, ttl, fetch); err != nil {
+				done <- err
+				return
+			}
+		}
+		done <- nil
+	}()
+	select {
+	case err := <-done:
+		if err != nil {
+			t.Fatal(err)
+		}
+	case <-time.After(5 * time.Second):
+		t.Fatal("cachedJSON deadlocked after stale-while-revalidate refresh")
+	}
+}
+
 var errFetchBoom = &fetchBoomError{}
 
 type fetchBoomError struct{}
