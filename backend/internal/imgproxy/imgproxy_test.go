@@ -211,3 +211,33 @@ func TestOpaqueImageURL(t *testing.T) {
 		t.Fatalf("garbage token = %d, want 400", rec.Code)
 	}
 }
+
+// Cache headers (2026-12-15): images must not be immutable —
+// a fixed image has to be able to replace a broken cached copy.
+// ETag revalidation answers 304 for an unchanged body.
+func TestImageCacheHeadersRevalidate(t *testing.T) {
+	p := testProxy(t, http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "image/png")
+		w.Write(pngBytes(t, 800, 600))
+	}))
+	token := base64.RawURLEncoding.EncodeToString([]byte("https://cdn.example.test/pic.png"))
+	rec := httptest.NewRecorder()
+	p.Handler(rec, httptest.NewRequest("GET", "/i/"+token, nil))
+	if rec.Code != 200 {
+		t.Fatalf("first = %d, want 200", rec.Code)
+	}
+	if cc := rec.Header().Get("Cache-Control"); strings.Contains(cc, "immutable") {
+		t.Fatalf("Cache-Control %q must not be immutable", cc)
+	}
+	etag := rec.Header().Get("ETag")
+	if etag == "" {
+		t.Fatal("missing ETag")
+	}
+	req := httptest.NewRequest("GET", "/i/"+token, nil)
+	req.Header.Set("If-None-Match", etag)
+	rec = httptest.NewRecorder()
+	p.Handler(rec, req)
+	if rec.Code != http.StatusNotModified {
+		t.Fatalf("revalidation = %d, want 304", rec.Code)
+	}
+}
