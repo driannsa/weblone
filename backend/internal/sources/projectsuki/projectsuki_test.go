@@ -110,3 +110,26 @@ func TestPageURLsNamingQuirk(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLatest(t *testing.T) {
+	htmlBody := `<div class="item col-12"><div class="mr-2 float-left">
+<a href="/book/208014"><img loading="lazy" class="thumbnail" src="https://projectsuki.com/images/gallery/208014/150-thumb.webp?1" title="Reborn as the Enemy Prince" onerror="x"/></a></div>
+<div class="details"><div class="small"><p class="title"><a class="inherit-color" href="/book/208014" title="Reborn as the Enemy Prince">Reborn as the Enemy Prince</a></p><hr>
+<div class=""><div class="pages text-truncate"><span class="fa fa-book"></span><a class="inherit-color" href="/read/208014/40403/1" title="x - Chapter 131"> Chapter 131</a></div>
+<div class="group text-truncate"><span class="fa fa-users"></span><a class="inherit-color" href="/group/1100"> Asura Scans</a></div>
+<div class="language text-truncate"><span class="fa fa-globe"></span> English</div>
+</div></div></div></div>
+<div class="item"><a href="/book/9"><img src="https://projectsuki.com/images/gallery/9/150-thumb.webp" title="Spanish Only"/></a>
+<a class="inherit-color" href="/read/9/10/1"> Chapter 5</a><div class="language"> Spanish</div></div></div></div>`
+	ups := psParseLatest(htmlBody)
+	if len(ups) != 1 {
+		t.Fatalf("want 1 english update, got %d: %+v", len(ups), ups)
+	}
+	u := ups[0]
+	if u.Series.SourceSeriesID != "208014" || u.Series.Title != "Reborn as the Enemy Prince" {
+		t.Fatalf("series mismatch: %+v", u.Series)
+	}
+	if u.Chapter.SourceChapterID != "208014/40403" || u.Chapter.Label != "Chapter 131" || u.Chapter.Title != "(Asura Scans)" {
+		t.Fatalf("chapter mismatch: %+v", u.Chapter)
+	}
+}
