@@ -12,7 +12,7 @@ import (
 func TestStubReturnsErrPending(t *testing.T) {
 	s := Source{}
 	ctx := context.Background()
-	if s.ID() != "mangadot" || s.Priority() != 3 {
+	if s.ID() != "mangadot" || s.Priority() != 4 {
 		t.Fatalf("identity: id=%q prio=%d", s.ID(), s.Priority())
 	}
 	if _, err := s.Search(ctx, "x"); !errors.Is(err, ErrPending) {

@@ -111,7 +111,7 @@ func (s *Server) registerAdvanced(mux *http.ServeMux) {
 		}
 		pending, _ := s.store.ListPendingCandidates()
 		breakers := map[string]bool{}
-		for _, host := range []string{"weebcentral.com", "mangapill.com"} {
+		for _, host := range []string{"weebcentral.com", "mangapill.com", "projectsuki.com"} {
 			breakers[host] = resilience.BreakerOpen(host)
 		}
 		lastBatch, _ := s.store.SyncFetchedAt("discovery_job", "offset")

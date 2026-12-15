@@ -633,7 +633,7 @@ func (s *Server) Handler() http.Handler {
 		// readiness: fail-soft means it just contributes nothing.
 		// (Silent-merge C1: breaker state is informational here.)
 		var openBreakers []string
-		for _, host := range []string{"weebcentral.com", "mangapill.com"} {
+		for _, host := range []string{"weebcentral.com", "mangapill.com", "projectsuki.com"} {
 			if resilience.BreakerOpen(host) {
 				openBreakers = append(openBreakers, host)
 			}

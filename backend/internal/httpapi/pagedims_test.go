@@ -36,6 +36,9 @@ func TestChapterPageDimsParallelNulls(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if len(items) == 0 {
+		t.Fatal("search returned no items")
+	}
 	detail, err := srv.svcSeriesDetail(ctx, items[0].ID)
 	if err != nil {
 		t.Fatal(err)

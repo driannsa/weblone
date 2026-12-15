@@ -30,6 +30,7 @@ import (
 	"weebclone/internal/resilience"
 	"weebclone/internal/sources/mangadot"
 	"weebclone/internal/sources/mangapill"
+	"weebclone/internal/sources/projectsuki"
 	"weebclone/internal/sources/weebcentral"
 	intstore "weebclone/internal/store"
 )
@@ -183,6 +184,9 @@ func main() {
 	if !disabledSrc["mangapill"] {
 		registerSource(mangapill.Source{})
 	}
+	if !disabledSrc["projectsuki"] {
+		registerSource(projectsuki.Source{})
+	}
 	if !disabledSrc["mangadot"] {
 		registerSource(mangadot.Source{})
 	}
@@ -193,6 +197,8 @@ func main() {
 			base = "https://weebcentral.com"
 		case "mangapill":
 			base = "https://mangapill.com"
+		case "projectsuki":
+			base = "https://projectsuki.com"
 		case "mangadot":
 			base = "https://mangadot.net"
 		}

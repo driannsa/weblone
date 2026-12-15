@@ -17,7 +17,7 @@ type Source struct{}
 
 func (Source) ID() string    { return "mangadot" }
 func (Source) Name() string  { return "MangaDot" }
-func (Source) Priority() int { return 3 }
+func (Source) Priority() int { return 4 }
 
 // ErrPending is returned by every method until the adapter is implemented.
 var ErrPending = fmt.Errorf("mangadot adapter pending recon")
