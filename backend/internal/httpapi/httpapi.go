@@ -704,9 +704,10 @@ func (s *Server) Handler() http.Handler {
 
 	// Mihon extension APK download
 	mux.HandleFunc("GET /weebclone-mihon-v2.apk", func(w http.ResponseWriter, r *http.Request) {
-		// Perf plan P1.7: the APK changes only on extension
-		// releases; a day of caching is safe.
-		w.Header().Set("Cache-Control", "public, max-age=86400")
+		// Fixed filename, changing bytes on extension releases:
+		// short freshness + revalidation (ServeFile answers
+		// If-Modified-Since), never a day of stale APK.
+		w.Header().Set("Cache-Control", "public, max-age=300, must-revalidate")
 		w.Header().Set("Content-Type", "application/vnd.android.package-archive")
 		w.Header().Set("Content-Disposition", `attachment; filename="weebclone-mihon-v2.apk"`)
 		http.ServeFile(w, r, dist+"/weebclone-mihon-v2.apk")
