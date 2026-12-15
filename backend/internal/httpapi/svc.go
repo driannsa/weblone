@@ -158,7 +158,7 @@ func (s *Server) sourceIDsOf(canonicalID string) []string {
 
 func (s *Server) listItemOf(row *store.SeriesRow) listItem {
 	return listItem{
-		ID: row.ID, Title: row.DisplayTitle, Cover: row.CoverURL,
+		ID: row.ID, Title: textutil.PrettyTitle(row.DisplayTitle), Cover: row.CoverURL,
 		Sources: s.sourceIDsOf(row.ID),
 	}
 }
@@ -225,10 +225,10 @@ func (s *Server) svcLatest(ctx context.Context, page int) ([]updateOut, error) {
 	seenSeries := map[string]bool{}
 	for _, u := range ups {
 		cid, err := s.engine.IngestSeries(ctx, u.Series)
-		title, cover := u.Series.Title, u.Series.CoverURL
+		title, cover := textutil.PrettyTitle(u.Series.Title), u.Series.CoverURL
 		if err == nil {
 			if row, err := s.store.GetSeries(cid); err == nil {
-				title, cover = row.DisplayTitle, row.CoverURL
+				title, cover = textutil.PrettyTitle(row.DisplayTitle), row.CoverURL
 			}
 		} else {
 			cid = u.Series.SourceID + ":" + u.Series.SourceSeriesID
@@ -357,7 +357,7 @@ func (s *Server) svcBrowse(ctx context.Context, f source.BrowseFilter) ([]browse
 		o.ID = cid
 		if row, err := s.store.GetSeries(cid); err == nil {
 			if row.DisplayTitle != "" {
-				o.Title = row.DisplayTitle
+				o.Title = textutil.PrettyTitle(row.DisplayTitle)
 			}
 			if row.CoverURL != "" {
 				o.Cover = row.CoverURL
@@ -526,7 +526,7 @@ func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailO
 	}
 
 	out := &seriesDetailOut{
-		ID: row.ID, Title: row.DisplayTitle, Cover: row.CoverURL,
+		ID: row.ID, Title: textutil.PrettyTitle(row.DisplayTitle), Cover: row.CoverURL,
 		Description: pickDescription(row.Description, altDescs), Author: row.Author, Tags: tags,
 		Aliases:   s.store.AliasesOf(canonicalID),
 		AnilistID: row.AnilistID.Int64, MalID: row.MalID.Int64,

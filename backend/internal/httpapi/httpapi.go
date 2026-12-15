@@ -209,7 +209,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/hot", func(w http.ResponseWriter, r *http.Request) {
 		sort := r.URL.Query().Get("sort")
-		data, err := s.cachedJSON("hot:"+sort, 5*time.Minute, func() (any, error) {
+		data, err := s.cachedJSON("hot2:"+sort, 5*time.Minute, func() (any, error) {
 			return s.svcHot(r.Context(), sort)
 		})
 		if err != nil {
@@ -226,7 +226,7 @@ func (s *Server) Handler() http.Handler {
 		if p < 1 {
 			p = 1
 		}
-		data, err := s.cachedJSON("latest:"+page, 5*time.Minute, func() (any, error) {
+		data, err := s.cachedJSON("latest2:"+page, 5*time.Minute, func() (any, error) {
 			return s.svcLatest(r.Context(), p)
 		})
 		if err != nil {
@@ -289,7 +289,7 @@ func (s *Server) Handler() http.Handler {
 			writeErrR(w, r, 400, "text too long (max 200 chars)")
 			return
 		}
-		key := "browse:" + q.Encode()
+		key := "browse2:" + q.Encode() // v2: PrettyTitle casing (1.0.26)
 		data, err := s.cachedJSON(key, 5*time.Minute, func() (any, error) {
 			ctx, cancel := context.WithTimeout(r.Context(), 30*time.Second)
 			defer cancel()
