@@ -164,11 +164,18 @@ via Token Lab 2026-12-15 (ship-acceptable; fixes applied, see LOG)._
 - Phase B gate CLOSED 2026-12-15: Owner picked B ProjectSuki first.
 - Phase C ProjectSuki priority-3: DONE, live 1.0.24 verified (merged
   Heavenly Grand Archive 196ch, Suki variant 22 pages webp via /i/).
-  Atsumaru gated Phase D. Known gaps: Latest/Hot lists WeebCentral-only
-  (Suki freshness invisible in feeds), no adult-content filtering for
-  Suki catalog, Mihon extension source list not updated.
+  Atsumaru gated Phase D. Since: 1.0.25 Suki Latest merged into Latest
+  page 1 (Owner yes 2026-12-15; Hot still WeebCentral-only), 1.0.26
+  all-lowercase display titles title-cased, 1.0.27 scraper ID fallback
+  can no longer poison display_title (6/7 ULID rows restored, 1 unnamed
+  row remains). Known gaps: Hot WeebCentral-only, no adult-content
+  filtering for Suki catalog, Mihon extension source list not updated
+  (extension stays 1.7.4 at Owner order 2026-12-15).
 - Phase C wiring: ProjectSuki (see above).
-- Phase D: gated off.
+- Phase D Atsumaru: DONE 2026-12-19, live 1.0.28 (Owner pick
+  priority 2, above MangaPill 3 / ProjectSuki 4 / MangaDot stub 5).
+  No Latest/Hot wiring (recentlyUpdated has no chapter info, home
+  feed links to a chapter).
 
 ### Phase B scoring (Muse draft, planner to readjust at gate)
 
@@ -250,3 +257,45 @@ freshness + scanlator credits. Owner A/B at gate.
   (One Piece, Re:Monster, ...), 1 no candidate left; ULID aliases
   removed (260 legit 26-char aliases accidentally swept by glob,
   restored from backup weeb.db.bak-2026-12-16).
+- 2026-12-19 Owner opened Phase D: add atsu.moe seamlessly; rule "if
+  chapter from atsu has more use atsu, if both exists at same time use
+  the one available first". Fresh recon (brief
+  docs/ATSUMARU-PHASE-D-BRIEF-2026-12-19.md): Go client from hermes
+  passes Cloudflare on Typesense search (python urllib 403s, TLS
+  fingerprint); /api/manga/page?id= metadata+anilistId+scanlators,
+  /api/manga/allChapters?mangaId= full list with pageCount but
+  multi-scanlator duplicates per number (Solo Leveling 1405 rows/201
+  distinct/7 scanlators), /api/read/chapter pages AVIF on
+  cdn.atsu.moe, /api/home2/recentlyUpdated 40 items no chapter info.
+  Catalog 41,940; comic 38,034; comic+non-adult 28,099. Search docs
+  carry weebCentralId.
+- 2026-12-19 planner gate: DeepSeek via Token Lab HTTP 503 twice;
+  Nemotron via NVIDIA NIM fallback wrote Phase D plan (priority 4,
+  mangadot stub to 5, OrderedVariants page-count promotion,
+  isAdult search filter, svcLatest wiring). Muse corrections
+  ("point B", planner to readjust at review gate): adapter lives in
+  backend/internal/sources/atsumaru/ per existing layout (not
+  internal/source/atsu.go, no new id/search files); imgproxy MUST
+  add cdn.atsu.moe allowlist (planner said unchanged — wrong);
+  promotion = ChooseVariant winner first generally (formula
+  pageCount > winner+max(2,20% of winner)), not an Atsu-only scan;
+  adult filter + Latest wiring are Owner-visible choices, not
+  settled. Awaiting Owner approval/priority pick before build.
+- 2026-12-19 Owner pick: Atsu priority 2 (preferred over
+  MangaPill/Suki), fuller copy wins. Token Lab DeepSeek-V4.1-Flash
+  503 is load (Owner note: use another DeepSeek model) — review
+  gate ran DeepSeek-V4-Flash via Token Lab: ship-with-fixes, all
+  items verified non-issues (published_at never updated on sync,
+  threshold is the agreed silent-merge formula, Latest gap known).
+  Built adapter backend/internal/sources/atsumaru/ (Typesense
+  search comic-only, page/allChapters/read JSON, dedupe per number:
+  substantially-thinner copies dropped first — renumbered side
+  stories — then scanlator score/chapterCount/pageCount),
+  OrderedVariants puts ChooseVariant fuller-copy winner first with
+  unknown-count guard (Atsu counts known up front must not steamroll
+  WeebCentral unknown), store preserves learned page_count on sync,
+  cdn.atsu.moe imgproxy allowlist, breaker hosts. Live 1.0.28
+  verified: Vagabond merged WC+MangaPill+Atsu+Suki 327ch, WC chosen
+  (unknown count), Atsu variant 19p reads, page via public /i/
+  200 image/webp; Solo Leveling 201ch, Atsu ch200 = 49p main
+  chapter after dedupe fix. Old container weebclone-1.0.27-old kept.

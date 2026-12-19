@@ -67,6 +67,9 @@ func New(client *http.Client) *Proxy {
 			// Project Suki serves covers and pages from its own
 			// host (webp gallery images, plain fetch).
 			"projectsuki.com": true,
+			// Atsumaru serves covers and AVIF pages from its own
+			// CDN (plain fetch, no Referer needed).
+			"cdn.atsu.moe": true,
 			// MyAnimeList's image CDN: library entries whose series
 			// is missing from our sources fall back to the MAL
 			// cover art (main_picture), which lives here.

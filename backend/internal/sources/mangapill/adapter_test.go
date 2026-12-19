@@ -56,7 +56,7 @@ func TestAdapterMethods(t *testing.T) {
 	mpCacheMu.Unlock()
 
 	src := Source{}
-	if src.ID() != "mangapill" || src.Priority() != 2 || src.Name() == "" {
+	if src.ID() != "mangapill" || src.Priority() != 3 || src.Name() == "" {
 		t.Fatalf("identity = %q %d", src.ID(), src.Priority())
 	}
 	ctx := context.Background()

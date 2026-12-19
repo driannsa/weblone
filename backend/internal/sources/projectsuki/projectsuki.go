@@ -44,7 +44,7 @@ type Source struct{}
 
 func (Source) ID() string    { return "projectsuki" }
 func (Source) Name() string  { return "Project Suki" }
-func (Source) Priority() int { return 3 }
+func (Source) Priority() int { return 4 }
 
 // ---------- fetching ----------
 

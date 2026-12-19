@@ -47,7 +47,7 @@ Chapter 196 <span>&nbsp;- Capitulo</span></a></td>
 
 func TestIdentity(t *testing.T) {
 	s := Source{}
-	if s.ID() != "projectsuki" || s.Priority() != 3 {
+	if s.ID() != "projectsuki" || s.Priority() != 4 {
 		t.Fatalf("id/priority = %s/%d", s.ID(), s.Priority())
 	}
 }

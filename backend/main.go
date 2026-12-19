@@ -28,6 +28,7 @@ import (
 	"weebclone/internal/httpapi"
 	"weebclone/internal/mal"
 	"weebclone/internal/resilience"
+	"weebclone/internal/sources/atsumaru"
 	"weebclone/internal/sources/mangadot"
 	"weebclone/internal/sources/mangapill"
 	"weebclone/internal/sources/projectsuki"
@@ -181,6 +182,9 @@ func main() {
 		wc = weebcentral.New(httpClient, learnImgHosts)
 		registerSource(wc)
 	}
+	if !disabledSrc["atsumaru"] {
+		registerSource(atsumaru.Source{})
+	}
 	if !disabledSrc["mangapill"] {
 		registerSource(mangapill.Source{})
 	}
@@ -195,6 +199,8 @@ func main() {
 		switch s.ID() {
 		case "weebcentral":
 			base = "https://weebcentral.com"
+		case "atsumaru":
+			base = "https://atsu.moe"
 		case "mangapill":
 			base = "https://mangapill.com"
 		case "projectsuki":
