@@ -717,9 +717,9 @@ func (s *Store) ReplaceSourceVariants(canonicalID, sourceID, sourceSeriesID stri
 	seenVariants := map[string]bool{}
 	for _, ch := range chs {
 		key, sortKey := textutil.ChapterKey(ch, batchMax)
-		var chapterID string
-		err := tx.QueryRow(`SELECT id FROM chapters WHERE series_id=? AND number_key=?`,
-			canonicalID, key).Scan(&chapterID)
+		var chapterID, existingTitle string
+		err := tx.QueryRow(`SELECT id, COALESCE(title,'') FROM chapters WHERE series_id=? AND number_key=?`,
+			canonicalID, key).Scan(&chapterID, &existingTitle)
 		if err == sql.ErrNoRows {
 			chapterID = newULID()
 			var num any
@@ -737,8 +737,13 @@ func (s *Store) ReplaceSourceVariants(canonicalID, sourceID, sourceSeriesID stri
 		} else if err != nil {
 			return err
 		} else {
-			// keep title/sort fresh from any source that provides them
-			if ch.Title != "" {
+			// Keep title/sort fresh, with a guard: Atsu/Suki
+			// titles carry a "(Scanlator)" suffix and must not
+			// overwrite a clean title from another source (it
+			// flipped back and forth per sync order). A clean
+			// title may overwrite a suffixed one (self-heal);
+			// a suffixed title may fill an empty/suffixed one.
+			if ch.Title != "" && titleMayOverwrite(existingTitle, ch.Title) {
 				tx.Exec(`UPDATE chapters SET title=?, sort_key=? WHERE id=?`, ch.Title, sortKey, chapterID)
 			} else {
 				tx.Exec(`UPDATE chapters SET sort_key=? WHERE id=?`, sortKey, chapterID)
@@ -1207,4 +1212,18 @@ func (s *Store) VariantCountForCopy(sourceID, sourceSeriesID string) int {
 	s.db.QueryRow(`SELECT COUNT(*) FROM chapter_variants
 		WHERE source_id=? AND source_series_id=?`, sourceID, sourceSeriesID).Scan(&n)
 	return n
+}
+
+// suffixedTitleRe matches a trailing parenthesised credit, e.g.
+// "The Gate (Asura)" or a bare "(Asura)".
+var suffixedTitleRe = regexp.MustCompile(`\([^()]*\)\s*$`)
+
+func titleMayOverwrite(existing, incoming string) bool {
+	if existing == "" {
+		return true
+	}
+	if suffixedTitleRe.MatchString(incoming) && !suffixedTitleRe.MatchString(existing) {
+		return false
+	}
+	return true
 }

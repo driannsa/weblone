@@ -214,7 +214,7 @@ func (s *Server) Handler() http.Handler {
 
 	mux.HandleFunc("GET /api/hot", func(w http.ResponseWriter, r *http.Request) {
 		sort := r.URL.Query().Get("sort")
-		data, err := s.cachedJSON("hot2:"+sort, 5*time.Minute, func() (any, error) {
+		data, err := s.cachedJSON("hot3:"+sort, 5*time.Minute, func() (any, error) {
 			return s.svcHot(r.Context(), sort)
 		})
 		if err != nil {
