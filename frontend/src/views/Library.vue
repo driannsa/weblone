@@ -43,7 +43,7 @@
       </div>
 
       <ul v-if="ids.length" class="grid libgrid">
-        <SeriesCard v-for="(id, i) in ids" :key="id" :s="cardOf(id)" :style="{ '--i': i }">
+        <SeriesCard v-for="(id, i) in ids" :key="id" :s="cardOf(id)" :viewport-prefetch="i < 12" :style="{ '--i': i }">
           <template #overlay-tl>
             <button class="premove" type="button" :aria-label="`Remove ${store.library[id].title}`" @click="remove(id)">
               <Icon name="xmark" :size="15" />

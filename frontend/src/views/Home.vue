@@ -17,7 +17,7 @@
         <SkeletonGrid :count="10" />
       </template>
       <ul v-else class="grid">
-        <SeriesCard v-for="(s, i) in hotList" :key="s.id" :s="s" :style="{ '--i': i }" />
+        <SeriesCard v-for="(s, i) in hotList" :key="s.id" :s="s" :viewport-prefetch="i < 12" :style="{ '--i': i }" />
       </ul>
     </section>
 
@@ -31,7 +31,7 @@
         <SkeletonGrid :count="5" />
       </template>
       <ul v-else class="grid">
-        <SeriesCard v-for="(s, i) in picks" :key="s.id" :s="s" :style="{ '--i': i }" />
+        <SeriesCard v-for="(s, i) in picks" :key="s.id" :s="s" :viewport-prefetch="i < 12" :style="{ '--i': i }" />
       </ul>
     </section>
 
