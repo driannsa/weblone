@@ -826,9 +826,16 @@ func (e *Engine) ChooseVariant(ch *store.ChapterRow, policies map[string]string)
 	// better read — some sources drop pages. "Substantially" is
 	// more than max(2, 20% of the winner's pages) extra; within
 	// that tolerance the preference order stands. Counts are the
-	// store's recorded page counts (learned on read/sync); an
-	// unknown count is 0, so a known-full copy beats an unknown
-	// one, per the plan's formula.
+	// store's recorded page counts (learned on read/sync). An
+	// unknown count is 0 and never loses to a known one: Atsumaru
+	// reports page counts up front while the scrape sources only
+	// learn theirs on read, so "known beats unknown" would hand
+	// Atsumaru every chapter over WeebCentral sight unseen
+	// (Owner rule 2026-12-19: fuller wins only when both counts
+	// are actually known).
+	if best.PageCount <= 0 {
+		return best
+	}
 	tolerance := 2
 	if t := int(float64(best.PageCount) * 0.20); t > tolerance {
 		tolerance = t
@@ -850,10 +857,13 @@ func (e *Engine) ChooseVariant(ch *store.ChapterRow, policies map[string]string)
 }
 
 // orderedVariants lists a chapter's variants in the order reads should
-// be attempted: the stored per-chapter choice first, then per-series
-// "prefer", then global source priority. Ignored sources are skipped
-// (unless every variant is ignored — then all are listed as a last
-// resort).
+// be attempted: the stored per-chapter choice first, then the
+// ChooseVariant winner (a substantially fuller copy reads before a
+// higher-priority thinner one — Owner rule 2026-12-19), then
+// per-series "prefer" and global source priority. The read path
+// tries them in this order and the first copy that actually loads
+// wins. Ignored sources are skipped (unless every variant is
+// ignored — then all are listed as a last resort).
 
 func (e *Engine) OrderedVariants(ch *store.ChapterRow, policies map[string]string) []*store.VariantRow {
 	rank := func(v *store.VariantRow) int {
@@ -879,6 +889,18 @@ func (e *Engine) OrderedVariants(ch *store.ChapterRow, policies map[string]strin
 		}
 	}
 	sort.SliceStable(rest, func(i, j int) bool { return rank(rest[i]) < rank(rest[j]) })
+	if len(first) == 0 && len(rest) > 1 {
+		if winner := e.ChooseVariant(ch, policies); winner != nil {
+			for i, v := range rest {
+				if v.ID == winner.ID {
+					if i > 0 {
+						rest = append([]*store.VariantRow{v}, append(rest[:i], rest[i+1:]...)...)
+					}
+					break
+				}
+			}
+		}
+	}
 	rest = e.demoteUnhealthy(rest)
 	out := append(first, rest...)
 	if len(out) == 0 {
@@ -892,6 +914,7 @@ func (e *Engine) OrderedVariants(ch *store.ChapterRow, policies map[string]strin
 // breaker demotion.
 var sourceHosts = map[string]string{
 	"weebcentral": "weebcentral.com",
+	"atsumaru":    "atsu.moe",
 	"mangapill":   "mangapill.com",
 }
 

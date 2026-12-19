@@ -62,3 +62,32 @@ func TestOrderedVariantsDemotesFailingVariant(t *testing.T) {
 		t.Fatalf("after quiet period order = %s first, want var-a", out[0].ID)
 	}
 }
+
+// Owner rule 2026-12-19 (Atsumaru add): a substantially fuller
+// copy reads first, but only when both page counts are known —
+// a source reporting counts up front must not beat an unknown
+// count sight unseen.
+func TestOrderedVariantsFullerCopyFirst(t *testing.T) {
+	st, err := store.Open(filepath.Join(t.TempDir(), "w3b.db"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer st.Close()
+	eng := New(st, nil)
+	policies := map[string]string{}
+	mk := func(aPages, bPages int) *store.ChapterRow {
+		return &store.ChapterRow{ID: "ch-2", SeriesID: "srs-2", Variants: []*store.VariantRow{
+			{ID: "var-a", ChapterID: "ch-2", SourceID: "fakea", PageCount: aPages},
+			{ID: "var-b", ChapterID: "ch-2", SourceID: "fakeb", PageCount: bPages},
+		}}
+	}
+	if out := eng.OrderedVariants(mk(20, 30), policies); out[0].ID != "var-b" {
+		t.Fatalf("fuller copy order = %s first, want var-b", out[0].ID)
+	}
+	if out := eng.OrderedVariants(mk(20, 21), policies); out[0].ID != "var-a" {
+		t.Fatalf("within tolerance order = %s first, want var-a", out[0].ID)
+	}
+	if out := eng.OrderedVariants(mk(0, 30), policies); out[0].ID != "var-a" {
+		t.Fatalf("unknown count order = %s first, want var-a", out[0].ID)
+	}
+}

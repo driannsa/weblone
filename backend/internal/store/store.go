@@ -764,9 +764,13 @@ func (s *Store) ReplaceSourceVariants(canonicalID, sourceID, sourceSeriesID stri
 		} else if err != nil {
 			return err
 		} else {
-			tx.Exec(`UPDATE chapter_variants SET chapter_id=?, label_raw=?, page_count=?,
+			// A source that does not report page counts (0) must
+			// not wipe the count learned on read — the fuller-copy
+			// rule compares recorded counts.
+			tx.Exec(`UPDATE chapter_variants SET chapter_id=?, label_raw=?,
+				page_count=CASE WHEN ?>0 THEN ? ELSE page_count END,
 				last_synced_at=? WHERE id=?`,
-				chapterID, ch.Label, ch.PageCount, time.Now().Unix(), variantID)
+				chapterID, ch.Label, ch.PageCount, ch.PageCount, time.Now().Unix(), variantID)
 		}
 		seenVariants[ch.SourceChapterID] = true
 	}
