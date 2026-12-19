@@ -66,6 +66,11 @@ type Server struct {
 	// literals directly.
 	probeMu    sync.Mutex
 	probeCache map[string]probeCacheEntry
+
+	// latestSyncInFlight dedupes background detail syncs kicked
+	// by the Atsumaru Latest merge. Lazily initialized.
+	latestSyncMu       sync.Mutex
+	latestSyncInFlight map[string]bool
 }
 
 func New(st *store.Store, engine *merge.Engine, wc *weebcentral.Source, img http.HandlerFunc, malClient *mal.Client) *Server {

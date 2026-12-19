@@ -24,9 +24,9 @@ package atsumaru
 //   - Catalog mixes novels and adult titles; search filters to
 //     comics (medium:=Comic, hidden excluded). Adult comics are
 //     not filtered, consistent with ProjectSuki.
-//   - No Latest wiring: /api/home2/recentlyUpdated carries no
-//     chapter info and the home feed links straight to a
-//     chapter, so Atsu series surface via search/merge instead.
+//   - Latest (/api/home2/recentlyUpdated) carries no chapter
+//     info; svcLatest resolves the chapter link from the merged
+//     DB and background-syncs unknown series.
 
 import (
 	"context"
@@ -495,4 +495,88 @@ func (Source) Pages(ctx context.Context, sourceChapterID string) ([]string, erro
 		return nil, fmt.Errorf("atsumaru: no pages found for chapter %s", sourceChapterID)
 	}
 	return out, nil
+}
+
+// ---------- latest / hot (home2 feeds) ----------
+
+type atHomeItem struct {
+	ID     string `json:"id"`
+	Title  string `json:"title"`
+	Image  string `json:"image"`
+	Type   string `json:"type"`
+	Medium string `json:"medium"`
+}
+
+type atHomeResp struct {
+	Items []atHomeItem `json:"items"`
+}
+
+func atParseHome(resp *atHomeResp) []source.Series {
+	out := []source.Series{}
+	seen := map[string]bool{}
+	for _, it := range resp.Items {
+		if it.ID == "" || it.Title == "" || seen[it.ID] {
+			continue
+		}
+		if it.Medium != "" && it.Medium != "Comic" {
+			continue
+		}
+		seen[it.ID] = true
+		out = append(out, source.Series{
+			SourceID:       "atsumaru",
+			SourceSeriesID: it.ID,
+			URL:            atBase + "/manga/" + it.ID,
+			Title:          it.Title,
+			Kind:           it.Type,
+			CoverURL:       atCoverURL(it.Image),
+		})
+	}
+	return out
+}
+
+// Latest serves /api/home2/recentlyUpdated (page 1 only). The
+// feed carries no chapter info, so Update.Chapter is empty and
+// the caller resolves the newest merged chapter from the DB
+// (svcLatest); series not yet synced are skipped there and
+// kicked to background sync. Cached 5 minutes: the home feed is
+// the most-hit page and the list changes slowly.
+var (
+	atLatestMu    sync.Mutex
+	atLatestCache []source.Update
+	atLatestAt    time.Time
+)
+
+func (Source) Latest(ctx context.Context, page int) ([]source.Update, error) {
+	if page > 1 {
+		return []source.Update{}, nil
+	}
+	atLatestMu.Lock()
+	if atLatestCache != nil && time.Since(atLatestAt) < 5*time.Minute {
+		out := atLatestCache
+		atLatestMu.Unlock()
+		return out, nil
+	}
+	atLatestMu.Unlock()
+	var resp atHomeResp
+	if err := atGetJSON(ctx, "/api/home2/recentlyUpdated", &resp); err != nil {
+		return nil, err
+	}
+	out := []source.Update{}
+	for _, ss := range atParseHome(&resp) {
+		out = append(out, source.Update{Series: ss})
+	}
+	atLatestMu.Lock()
+	atLatestCache, atLatestAt = out, time.Now()
+	atLatestMu.Unlock()
+	return out, nil
+}
+
+// Hot serves /api/home2/popular. svcHot is WeebCentral-only
+// today; this exists for the ListSource contract.
+func (Source) Hot(ctx context.Context, sort string) ([]source.Series, error) {
+	var resp atHomeResp
+	if err := atGetJSON(ctx, "/api/home2/popular", &resp); err != nil {
+		return nil, err
+	}
+	return atParseHome(&resp), nil
 }

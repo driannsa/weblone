@@ -140,3 +140,21 @@ func TestPagesViaServer(t *testing.T) {
 		t.Fatal("bad chapter id should error")
 	}
 }
+
+func TestParseHome(t *testing.T) {
+	var resp atHomeResp
+	fixture := `{"items":[
+	{"id":"mAGK","title":"As the Heart Leads","image":"posters/a.jpg","type":"Manhwa","medium":"Comic","isAdult":false},
+	{"id":"novel1","title":"Some Novel","image":"posters/b.jpg","type":"Novel","medium":"Novel"},
+	{"id":"mAGK","title":"Dup","image":"posters/a.jpg","type":"Manhwa","medium":"Comic"}]}`
+	if err := json.Unmarshal([]byte(fixture), &resp); err != nil {
+		t.Fatal(err)
+	}
+	out := atParseHome(&resp)
+	if len(out) != 1 || out[0].SourceSeriesID != "mAGK" {
+		t.Fatalf("home = %+v", out)
+	}
+	if out[0].CoverURL != "https://cdn.atsu.moe/static/posters/a.jpg" {
+		t.Fatalf("cover = %s", out[0].CoverURL)
+	}
+}
