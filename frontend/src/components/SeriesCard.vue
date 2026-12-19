@@ -1,5 +1,5 @@
 <template>
-  <li :class="{ 'has-overlays': hasOverlays }">
+  <li ref="rootEl" :class="{ 'has-overlays': hasOverlays }">
     <template v-if="hasOverlays">
       <span class="covwrap">
         <RouterLink
@@ -100,8 +100,8 @@
 </template>
 
 <script setup>
-import { computed, onMounted, ref, useSlots, watch } from 'vue'
-import { px, prefetchSeries, prefetchChapter } from '../api.js'
+import { computed, onBeforeUnmount, onMounted, ref, useSlots, watch } from 'vue'
+import { px, prefetchSeries, prefetchChapter, enqueueViewportPrefetch } from '../api.js'
 
 // The one card (card-unification): Home, Browse and Library all
 // render through this component so the cover, title, meta and
@@ -119,6 +119,33 @@ const props = defineProps({
   s: { type: Object, required: true },
   to: { type: String, default: '' },
   meta2: { type: String, default: '' },
+  // Parents flag the first screenful; viewport prefetch warms
+  // the detail (only) once the card is visible and idle.
+  viewportPrefetch: { type: Boolean, default: false },
+})
+
+const rootEl = ref(null)
+let vpObserver = null
+onMounted(() => {
+  if (!props.viewportPrefetch || (props.to && props.to.startsWith('/chapter/'))) return
+  if (typeof IntersectionObserver === 'undefined' || !rootEl.value) return
+  vpObserver = new IntersectionObserver(
+    (entries) => {
+      if (!entries.some((e) => e.isIntersecting)) return
+      vpObserver.disconnect()
+      const enqueue = () => enqueueViewportPrefetch(props.s.id)
+      if (typeof requestIdleCallback === 'function') {
+        requestIdleCallback(enqueue, { timeout: 2000 })
+      } else {
+        setTimeout(enqueue, 300)
+      }
+    },
+    { rootMargin: '200px' },
+  )
+  vpObserver.observe(rootEl.value)
+})
+onBeforeUnmount(() => {
+  if (vpObserver) vpObserver.disconnect()
 })
 
 const slots = useSlots()

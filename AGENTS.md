@@ -376,3 +376,13 @@ freshness + scanlator credits. Owner A/B at gate.
   background sync + refreshing flag + one silent frontend
   refetch; first open inline unchanged. Review DeepSeek-V4-Flash
   Token Lab SHIP. Old container weebclone-1.0.32-old kept.
+- 2026-12-19 Owner picked viewport prefetch as briefed. Planner
+  DeepSeek-V4-Flash Token Lab confirmed builder find: hover
+  prefetch warmed unpaged key, Series.vue consumes paged key —
+  never hit. Fix both: prefetch warms exact first-page key
+  (chapPerPage + persisted order); viewport detail-only queue
+  budget 12/route concurrency 3 idle, save-data/2g skip.
+- 2026-12-19 shipped 1.0.34 viewport prefetch detail-only
+  (budget 12/route, concurrency 3, idle, save-data/2g skip) +
+  hover prefetch cache-key fix (paged key). Review DeepSeek-
+  V4-Flash Token Lab SHIP. Old container weebclone-1.0.33-old.

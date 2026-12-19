@@ -178,7 +178,7 @@
       </div>
       <p v-if="simLoading" class="status" role="status">Finding similar manga…</p>
       <ul v-else class="grid">
-        <SeriesCard v-for="c in similarList" :key="c.id" :s="c" />
+        <SeriesCard v-for="(c, i) in similarList" :key="c.id" :s="c" :viewport-prefetch="i < 12" />
       </ul>
     </section>
   </template>

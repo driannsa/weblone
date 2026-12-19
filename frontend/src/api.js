@@ -160,9 +160,20 @@ function warm(cache, id, load) {
   return p
 }
 
+// The exact first page Series.vue loads, so prefetch warms the
+// cache key the click actually consumes (unpaged warming never
+// hit the paged key).
+function firstDetailPage() {
+  let order = 'desc'
+  try {
+    if (localStorage.getItem('wc_chap_order') === 'asc') order = 'asc'
+  } catch { /* private mode */ }
+  return { offset: 0, limit: store.chapPerPage || 50, order }
+}
+
 export function prefetchSeries(id) {
   if (!id) return
-  const p = warm(seriesCache, id, series)
+  const p = seriesDetail(id, firstDetailPage())
   // also warm the cover at the size the series header uses, plus the
   // "You may also like" computation, so the whole page paints at once
   p.then((d) => {
@@ -178,7 +189,57 @@ export function seriesDetail(id, page) {
   return warm(seriesCache, key, () => series(id, page))
 }
 export function invalidateSeries(id) {
-  seriesCache.delete(id)
+  for (const k of [...seriesCache.keys()]) {
+    if (k === id || k.startsWith(id + '|')) seriesCache.delete(k)
+  }
+}
+
+// Viewport prefetch (2026-12-19): detail-only warming for the
+// first screenful of cards. Budget 12 per route, concurrency 3,
+// deduped; hover/tap keep the full prefetchSeries. Skipped on
+// save-data / 2g. Queued items drop on route change.
+const VP_BUDGET = 12
+const VP_CONCURRENCY = 3
+let vpRoute = ''
+let vpBudget = VP_BUDGET
+let vpActive = 0
+const vpQueue = []
+const vpSeen = new Set()
+
+function vpAllowed() {
+  const c = navigator.connection
+  if (!c) return true
+  if (c.saveData) return false
+  return c.effectiveType !== 'slow-2g' && c.effectiveType !== '2g'
+}
+
+function vpPump() {
+  while (vpActive < VP_CONCURRENCY && vpQueue.length) {
+    const id = vpQueue.shift()
+    vpActive++
+    seriesDetail(id, firstDetailPage())
+      .catch(() => {})
+      .finally(() => {
+        vpActive--
+        vpPump()
+      })
+  }
+}
+
+export function enqueueViewportPrefetch(id) {
+  if (!id || !vpAllowed()) return
+  const route = location.hash
+  if (route !== vpRoute) {
+    vpRoute = route
+    vpBudget = VP_BUDGET
+    vpQueue.length = 0
+    vpSeen.clear()
+  }
+  if (vpBudget <= 0 || vpSeen.has(id)) return
+  vpSeen.add(id)
+  vpBudget--
+  vpQueue.push(id)
+  vpPump()
 }
 
 export function prefetchChapter(id) {

@@ -191,7 +191,7 @@
           >
         </div>
         <ul class="grid">
-          <SeriesCard v-for="(s, i) in paged" :key="s.id" :s="s" :style="{ '--i': i }" />
+          <SeriesCard v-for="(s, i) in paged" :key="s.id" :s="s" :viewport-prefetch="i < 12" :style="{ '--i': i }" />
         </ul>
         <nav v-if="pageCount > 1" class="pager" aria-label="Result pages">
           <button class="btn btn-ghost btn-sm" :disabled="page <= 1" @click="goPage(page - 1)">
