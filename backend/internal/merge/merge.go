@@ -730,6 +730,44 @@ func (e *Engine) syncCopies(canonicalID string, copies []*store.SourceSeriesRow)
 	return out
 }
 
+// SyncNeeded reports whether SyncSeriesDetail would do upstream
+// work for this canonical (stale detail, pending copy, or a
+// missing source whose counterpart search is due). Lets the
+// detail endpoint serve stale-while-revalidate instead of
+// blocking on the slowest source.
+func (e *Engine) SyncNeeded(canonicalID string) bool {
+	copies, err := e.store.ListSourceSeriesForCanonical(canonicalID)
+	if err != nil {
+		return false
+	}
+	policies := e.store.GetSeriesPolicy(canonicalID)
+	have := map[string]bool{}
+	for _, cp := range copies {
+		have[cp.SourceID] = true
+	}
+	for _, src := range source.ByPriority() {
+		if have[src.ID()] || policies[src.ID()] == "ignore" {
+			continue
+		}
+		if !e.store.Fresh("counterpart", canonicalID+":"+src.ID(), ttlCounterpart) {
+			return true
+		}
+	}
+	if !e.store.Fresh("series", canonicalID, seriesDetailTTL()) {
+		return true
+	}
+	for _, cp := range e.syncCopies(canonicalID, copies) {
+		if policies[cp.SourceID] == "ignore" {
+			continue
+		}
+		if !e.store.SyncOK("source_series", cp.ID) ||
+			!e.store.Fresh("source_series", cp.ID, ttlChapterList) {
+			return true
+		}
+	}
+	return false
+}
+
 func (e *Engine) SyncSeriesDetail(ctx context.Context, canonicalID string, force bool) {
 	linked := e.discoverCounterparts(ctx, canonicalID, force)
 	copies, err := e.store.ListSourceSeriesForCanonical(canonicalID)
