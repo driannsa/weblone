@@ -337,20 +337,27 @@ func (s *Server) kickLatestSync(ids []string) {
 
 // ---------- search ----------
 
-// svcSearch serves ?wait=db|all (perf plan P2.1). wait=db returns
-// whatever the local index already has — possibly nothing — and
-// never touches an upstream; the frontend search box uses it for
-// an instant first paint, then refetches with wait=all. wait=all
-// (the default) grows the index on a miss: every source is
-// live-searched concurrently under a 5s budget, gated by the
-// per-source upstream limiter (§1.3); a source that is over
-// budget or fails contributes nothing (fail-soft).
-func (s *Server) svcSearch(ctx context.Context, q string, waitDB bool) ([]listItem, error) {
+// svcSearch serves ?wait=db|all|live (perf plan P2.1). wait=db
+// returns whatever the local index already has — possibly
+// nothing — and never touches an upstream; the frontend search
+// box uses it for an instant first paint. wait=all (the default)
+// grows the index on a miss: every source is live-searched
+// concurrently under a 5s budget, gated by the per-source
+// upstream limiter (§1.3); a source that is over budget or fails
+// contributes nothing (fail-soft). wait=live is phase 2 of the
+// suggestion box (2026-12-19): Atsumaru-only live search,
+// returning just the ingested canonicals in Typesense order for
+// the frontend to append to the phase-1 list — a series only
+// Atsu has must not stay invisible behind a weaker local match.
+func (s *Server) svcSearch(ctx context.Context, q string, wait string) ([]listItem, error) {
+	if wait == "live" {
+		return s.svcSearchLive(ctx, q)
+	}
 	rows, err := s.store.SearchSeries(q)
 	if err != nil {
 		return nil, err
 	}
-	if len(rows) == 0 && !waitDB {
+	if len(rows) == 0 && wait != "db" {
 		liveCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
 		var g errgroup.Group
 		for _, src := range source.ByPriority() {
@@ -382,6 +389,10 @@ func (s *Server) svcSearch(ctx context.Context, q string, waitDB bool) ([]listIt
 		}
 		s.kickDiscovery(ids)
 	}
+	return s.searchItems(rows, q), nil
+}
+
+func (s *Server) searchItems(rows []*store.SeriesRow, q string) []listItem {
 	nq := textutil.NormalizeTitle(q)
 	out := make([]listItem, 0, len(rows))
 	for _, row := range rows {
@@ -396,7 +407,48 @@ func (s *Server) svcSearch(ctx context.Context, q string, waitDB bool) ([]listIt
 		}
 		out = append(out, li)
 	}
-	return out, nil
+	return out
+}
+
+// svcSearchLive is wait=live: one Atsumaru Typesense call behind
+// the per-source limiter, first 10 hits ingested, canonicals
+// returned in Typesense order. Fail-soft: limiter exhausted or
+// Atsu down returns empty, phase-1 suggestions stand.
+func (s *Server) svcSearchLive(ctx context.Context, q string) ([]listItem, error) {
+	if len([]rune(q)) < 3 {
+		return []listItem{}, nil
+	}
+	src := source.Get("atsumaru")
+	if src == nil || !s.upstreamAllow("atsumaru") {
+		return []listItem{}, nil
+	}
+	liveCtx, cancel := context.WithTimeout(ctx, 5*time.Second)
+	defer cancel()
+	hits, err := src.Search(liveCtx, q)
+	if err != nil {
+		return []listItem{}, nil
+	}
+	if len(hits) > 10 {
+		hits = hits[:10]
+	}
+	var rows []*store.SeriesRow
+	seen := map[string]bool{}
+	for _, h := range hits {
+		cid, err := s.engine.IngestSeries(liveCtx, h)
+		if err != nil || cid == "" || seen[cid] {
+			continue
+		}
+		seen[cid] = true
+		if row, err := s.store.GetSeries(cid); err == nil {
+			rows = append(rows, row)
+		}
+	}
+	ids := make([]string, 0, len(rows))
+	for _, row := range rows {
+		ids = append(ids, row.ID)
+	}
+	s.kickDiscovery(ids)
+	return s.searchItems(rows, q), nil
 }
 
 // kickDiscovery triggers background counterpart discovery +

@@ -31,7 +31,7 @@ func TestLibraryAvailability(t *testing.T) {
 	}
 
 	// Ingest one series with two chapters through the normal flow.
-	items, err := srv.svcSearch(ctx, "Svc Series", false)
+	items, err := srv.svcSearch(ctx, "Svc Series", "all")
 	if err != nil || len(items) != 1 {
 		t.Fatalf("search = %+v, %v", items, err)
 	}

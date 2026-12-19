@@ -326,3 +326,20 @@ freshness + scanlator credits. Owner A/B at gate.
   links (more fill as background sync lands), Solo Leveling
   sources collapsed to WC/Atsu/Suki best copies. Old container
   weebclone-1.0.28-old kept. Adult filter dropped by Owner.
+- 2026-12-19 Owner picked live-search merge Atsu-only phase 2.
+  Planner gate: Token Lab DeepSeek-V4-Flash 503 twice, NIM
+  Nemotron fallback plan. Muse corrections ("point B"): backend
+  wait=live returns ONLY Atsu-ingested canonicals in Typesense
+  order (frontend merges by id, append-only) rather than a
+  server-merged full list; suggestion cap 8 -> phase1 8 + append
+  to 10 so Atsu hits are not sliced off when DB fills the list
+  (planner's slice(0,8) re-hid the bug class); ingest capped at
+  first 10 Typesense hits per query; api.js gets separate
+  liveSearch(), App.vue orchestrates phases, activeIdx untouched.
+- 2026-12-19 shipped 1.0.30 live-search merge: wait=live
+  Atsu-only phase 2, frontend appends new canonicals to phase-1
+  suggestions (cap 10). Review DeepSeek-V4-Flash via Token Lab:
+  SHIP. Verified live: "Witch Hat" db 2 -> live adds 2 new Atsu
+  series; "Vagabond" live adds Saigo no Manga-ten etc (first
+  call 4.75s ingest matching, phase-1 already painted). Old
+  container weebclone-1.0.29-old kept.

@@ -32,7 +32,7 @@ func TestChapterPageDimsParallelNulls(t *testing.T) {
 	srv := svcTestServer(t)
 	ctx := context.Background()
 
-	items, err := srv.svcSearch(ctx, "Svc Series", false)
+	items, err := srv.svcSearch(ctx, "Svc Series", "all")
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -154,7 +154,7 @@
 import { ref, computed, watch, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { store } from './store.js'
-import { px, quickSearch } from './api.js'
+import { px, quickSearch, liveSearch, fullSearch } from './api.js'
 import { mal } from './account.js'
 import AccountRow from './components/AccountRow.vue'
 import AccountModal from './components/AccountModal.vue'
@@ -353,13 +353,33 @@ function onInput() {
   suggestAbort = ctl
   debounce = setTimeout(async () => {
     try {
-      suggestions.value = (await quickSearch(query, ctl.signal)).slice(0, 8)
+      const db = await quickSearch(query, ctl.signal)
+      if (!db || !db.length) {
+        // Total DB miss: all-source fan-out grows the index.
+        suggestions.value = (await fullSearch(query, ctl.signal)).slice(0, 8)
+        open.value = true
+        return
+      }
+      // Phase 1 paints instantly; phase 2 appends Atsu-only hits
+      // (cap 10, so at least 2 live slots survive a full list).
+      // Append-only: shown order and activeIdx never move.
+      suggestions.value = db.slice(0, 8)
       open.value = true
+      if (query.length >= 3) {
+        const live = await liveSearch(query, ctl.signal).catch(() => [])
+        const seen = new Set(suggestions.value.map((s) => s.id))
+        const fresh = (live || []).filter((s) => !seen.has(s.id))
+        if (fresh.length && !ctl.signal.aborted) {
+          suggestions.value = [...suggestions.value, ...fresh].slice(0, 10)
+        }
+      }
     } catch {
-      suggestions.value = []
-      open.value = false
+      if (!ctl.signal.aborted) {
+        suggestions.value = []
+        open.value = false
+      }
     } finally {
-      suggestLoading.value = false
+      if (!ctl.signal.aborted) suggestLoading.value = false
     }
   }, 250)
 }

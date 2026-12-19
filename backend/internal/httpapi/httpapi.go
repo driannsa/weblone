@@ -257,13 +257,13 @@ func (s *Server) Handler() http.Handler {
 		// upstreams open indefinitely. svcSearch falls back to
 		// whatever the DB has when the budget expires.
 		wait := r.URL.Query().Get("wait")
-		if wait != "" && wait != "db" && wait != "all" {
-			writeErrR(w, r, 400, "wait must be db or all")
+		if wait != "" && wait != "db" && wait != "all" && wait != "live" {
+			writeErrR(w, r, 400, "wait must be db, all or live")
 			return
 		}
 		ctx, cancel := context.WithTimeout(r.Context(), 10*time.Second)
 		defer cancel()
-		s, err := s.svcSearch(ctx, q, wait == "db")
+		s, err := s.svcSearch(ctx, q, wait)
 		if err != nil {
 			writeErrR(w, r, 502, "upstream failed")
 			return

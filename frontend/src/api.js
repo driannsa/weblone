@@ -103,15 +103,19 @@ export async function libraryAvailability(ids) {
 
 export const hot = (sort = 'weekly_views') => api(`/api/hot?sort=${sort}`)
 export const latest = (page = 1) => api(`/api/latest/${page}`)
-// Perf plan P2.1: the search box asks the local index first
-// (wait=db — instant, never touches an upstream); only when the
-// index has nothing does it refetch with wait=all, which grows
-// the index from live sources.
-export const quickSearch = async (q, signal) => {
-  const db = await api(`/api/search?wait=db&q=${encodeURIComponent(q)}`, { signal })
-  if (db && db.length) return db
-  return api(`/api/search?q=${encodeURIComponent(q)}`, { signal })
-}
+// Perf plan P2.1 + live-search merge (2026-12-19): the search
+// box asks the local index first (wait=db — instant, never
+// touches an upstream) and paints that. A total DB miss refetches
+// wait=all (all-source fan-out grows the index). Otherwise phase
+// 2 asks wait=live (Atsumaru-only Typesense) and the caller
+// appends genuinely new series to the shown list, so an
+// Atsu-only series is not hidden behind a weaker local match.
+export const quickSearch = (q, signal) =>
+  api(`/api/search?wait=db&q=${encodeURIComponent(q)}`, { signal })
+export const liveSearch = (q, signal) =>
+  api(`/api/search?wait=live&q=${encodeURIComponent(q)}`, { signal })
+export const fullSearch = (q, signal) =>
+  api(`/api/search?q=${encodeURIComponent(q)}`, { signal })
 export const genres = () => api('/api/genres')
 // Perf plan P5.1: the series detail chapter list is paged
 // server-side. page = {offset, limit<=500, order: 'asc'|'desc'};
