@@ -343,3 +343,17 @@ freshness + scanlator credits. Owner A/B at gate.
   series; "Vagabond" live adds Saigo no Manga-ten etc (first
   call 4.75s ingest matching, phase-1 already painted). Old
   container weebclone-1.0.29-old kept.
+- 2026-12-19 Owner picked Hot merge interleave Weekly + title
+  guard. Planner DeepSeek-V4-Flash via Token Lab (503 once, retry
+  ok). Muse corrections ("point B"): suffix is the actual
+  scanlator name "(Asura)", not literal "(Scanlator)" — guard
+  detects any trailing parenthesised suffix; backend does not cap
+  at 12 (Home slices, full interleaved list returned); cache key
+  hot2 -> hot3 to drop stale WC-only payload; WC failure behavior
+  unchanged (Atsu fail-soft only); Atsu ingest capped 24.
+- 2026-12-19 shipped 1.0.31 Hot merge + title guard: Weekly
+  interleaves WC/Atsu popular by rank deduped (29 items, Atsu
+  titles in top 12 verified live), Monthly/All-time pure WC;
+  suffixed "(Scanlator)" chapter titles no longer overwrite clean
+  titles. Review DeepSeek-V4-Flash via Token Lab: SHIP. Old
+  container weebclone-1.0.30-old kept.

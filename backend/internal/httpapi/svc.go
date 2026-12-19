@@ -188,6 +188,28 @@ func (s *Server) svcHot(ctx context.Context, sort string) ([]listItem, error) {
 	if err != nil {
 		return nil, err
 	}
+	wc := s.hotItems(ctx, items)
+	// Weekly tab merges Atsumaru popular interleaved by rank
+	// (Owner pick 2026-12-19); Atsu has no weekly/monthly split,
+	// so Monthly/All-time stay pure WeebCentral. Fail-soft.
+	if sort != "" && sort != "weekly_views" {
+		return wc, nil
+	}
+	at, ok := source.Get("atsumaru").(source.ListSource)
+	if !ok {
+		return wc, nil
+	}
+	atItems, err := at.Hot(ctx, sort)
+	if err != nil {
+		return wc, nil
+	}
+	if len(atItems) > 24 {
+		atItems = atItems[:24]
+	}
+	return interleaveHot(wc, s.hotItems(ctx, atItems)), nil
+}
+
+func (s *Server) hotItems(ctx context.Context, items []source.Series) []listItem {
 	out := make([]listItem, 0, len(items))
 	for _, it := range items {
 		cid, err := s.engine.IngestSeries(ctx, it)
@@ -199,7 +221,24 @@ func (s *Server) svcHot(ctx context.Context, sort string) ([]listItem, error) {
 			out = append(out, s.listItemOf(row))
 		}
 	}
-	return out, nil
+	return out
+}
+
+// interleaveHot alternates WeebCentral/Atsu by rank, deduped by
+// canonical id (first occurrence wins, so a series on both lists
+// keeps its earlier slot).
+func interleaveHot(wc, at []listItem) []listItem {
+	out := make([]listItem, 0, len(wc)+len(at))
+	seen := map[string]bool{}
+	for i := 0; i < len(wc) || i < len(at); i++ {
+		for _, list := range [][]listItem{wc, at} {
+			if i < len(list) && !seen[list[i].ID] {
+				seen[list[i].ID] = true
+				out = append(out, list[i])
+			}
+		}
+	}
+	return out
 }
 
 func (s *Server) svcLatest(ctx context.Context, page int) ([]updateOut, error) {

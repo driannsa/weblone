@@ -82,3 +82,22 @@ func TestResponseCache(t *testing.T) {
 		t.Fatalf("total after prune = %d, want <= 4000", total)
 	}
 }
+
+func TestTitleMayOverwrite(t *testing.T) {
+	cases := []struct {
+		existing, incoming string
+		want               bool
+	}{
+		{"", "(Asura)", true},
+		{"The Gate", "The Gate (Asura)", false},
+		{"The Gate", "(Asura)", false},
+		{"The Gate (Asura)", "The Gate", true},
+		{"The Gate (Asura)", "The Gate (Flame)", true},
+		{"The Gate", "The Door", true},
+	}
+	for _, c := range cases {
+		if got := titleMayOverwrite(c.existing, c.incoming); got != c.want {
+			t.Errorf("titleMayOverwrite(%q,%q) = %v, want %v", c.existing, c.incoming, got, c.want)
+		}
+	}
+}
