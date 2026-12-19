@@ -85,7 +85,7 @@ func New(st *store.Store, engine *merge.Engine, wc *weebcentral.Source, img http
 		metrics:    newMetrics(),
 		limRead:    ratelimit.New(envInt("WEEB_RATE_READ_PER_MIN", 120), 40),
 		limWrite:   ratelimit.New(envInt("WEEB_RATE_WRITE_PER_MIN", 30), 10),
-		limImg:     ratelimit.New(envInt("WEEB_RATE_IMG_PER_MIN", 300), 100),
+		limImg:     ratelimit.New(envInt("WEEB_RATE_IMG_PER_MIN", 1200), 300),
 		limSource:  ratelimit.New(600, 20),
 		pagesCache: map[string]pagesEntry{},
 		probeCache: map[string]probeCacheEntry{},
