@@ -357,3 +357,11 @@ freshness + scanlator credits. Owner A/B at gate.
   suffixed "(Scanlator)" chapter titles no longer overwrite clean
   titles. Review DeepSeek-V4-Flash via Token Lab: SHIP. Old
   container weebclone-1.0.30-old kept.
+- 2026-12-19 shipped 1.0.32 cover 429 fix: rateLimit matched
+  only legacy /img, opaque /i/ covers/pages fell on limRead
+  120/min burst40 -> grids 429ed into "No cover" (22x in prod
+  logs 11:32 WIB after Hot/Latest/live-search cover volume).
+  /i/ now limImg 1200/min burst300; SeriesCard one 2s retry.
+  Planner+review DeepSeek-V4-Flash Token Lab SHIP. httpapi suite
+  flaky under parallel load (also fails on HEAD), passes alone.
+  Old container weebclone-1.0.31-old kept.

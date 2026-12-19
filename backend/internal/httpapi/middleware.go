@@ -178,7 +178,10 @@ func (s *Server) rateLimit(next http.Handler) http.Handler {
 		var lim *ratelimit.Limiter
 		class := "read"
 		switch {
-		case r.URL.Path == "/img":
+		case r.URL.Path == "/img" || strings.HasPrefix(r.URL.Path, "/i/"):
+			// Opaque /i/<token> is the live image route; matching
+			// only legacy /img put every cover/page on limRead
+			// (120/min burst 40) and 429ed grids into "No cover".
 			lim, class = s.limImg, "img"
 		case r.Method == http.MethodGet || r.Method == http.MethodHead:
 			lim = s.limRead

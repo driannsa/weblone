@@ -16,14 +16,14 @@
                 v-if="s.cover && !coverFailed"
                 ref="coverImg"
                 :class="{ loaded: coverLoaded }"
-                :src="px(s.cover, 360)"
+                :src="coverSrc"
                 alt=""
                 width="180"
                 height="258"
                 loading="lazy"
                 decoding="async"
                 @load="coverLoaded = true"
-                @error="coverFailed = true"
+                @error="onCoverError"
               /><span v-else class="plate" role="img" :aria-label="s.title"
                 ><span class="plateframe"
                   ><span class="platelabel">No cover</span><span class="platetitle">{{ s.title }}</span></span
@@ -70,14 +70,14 @@
             v-if="s.cover && !coverFailed"
             ref="coverImg"
             :class="{ loaded: coverLoaded }"
-            :src="px(s.cover, 360)"
+            :src="coverSrc"
             alt=""
             width="180"
             height="258"
             loading="lazy"
             decoding="async"
             @load="coverLoaded = true"
-            @error="coverFailed = true"
+            @error="onCoverError"
           /><span v-else class="plate" role="img" :aria-label="s.title"
             ><span class="plateframe"
               ><span class="platelabel">No cover</span><span class="platetitle">{{ s.title }}</span></span
@@ -125,6 +125,23 @@ const slots = useSlots()
 const hasOverlays = computed(() => !!(slots['overlay-tl'] || slots['overlay-tr'] || slots['overlay-bl']))
 
 const coverFailed = ref(false)
+// One delayed retry before the No-cover plate: a transient 429
+// or network blip must not blank the cover for the session.
+const coverRetry = ref(0)
+const coverSrc = computed(() =>
+  props.s.cover ? px(props.s.cover, 360) + (coverRetry.value === 2 ? '&r=1' : '') : '',
+)
+function onCoverError() {
+  if (coverRetry.value === 0) {
+    coverRetry.value = 1
+    setTimeout(() => {
+      coverLoaded.value = false
+      coverRetry.value = 2
+    }, 2000)
+  } else if (coverRetry.value === 2) {
+    coverFailed.value = true
+  }
+}
 // Image settle: the cover fades in once it has actually loaded
 // (the .covz rule in the scoped styles). A cover served from
 // cache can finish before the load listener lands, so mount
@@ -141,6 +158,7 @@ watch(
   () => {
     coverFailed.value = false
     coverLoaded.value = false
+    coverRetry.value = 0
   },
 )
 watch(coverImg, syncCoverLoaded)
