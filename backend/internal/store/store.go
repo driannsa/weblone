@@ -1185,3 +1185,26 @@ func (s *Store) CoverHash(urlKey string) (uint64, bool) {
 func (s *Store) SetCoverHash(urlKey string, h uint64) {
 	s.db.Exec(`INSERT OR REPLACE INTO cover_hashes(url_hash, dhash) VALUES (?,?)`, urlKey, int64(h))
 }
+
+// NewestChapterID returns the canonical id of a series' newest
+// chapter (highest sort_key), or "" when it has none. Backs the
+// Atsumaru Latest merge, whose feed carries no chapter info.
+func (s *Store) NewestChapterID(canonicalID string) string {
+	var id string
+	err := s.db.QueryRow(`SELECT id FROM chapters WHERE series_id=?
+		ORDER BY sort_key DESC LIMIT 1`, canonicalID).Scan(&id)
+	if err != nil {
+		return ""
+	}
+	return id
+}
+
+// VariantCountForCopy counts stored chapter variants belonging to
+// one source copy of a series. Used to rank duplicate copies of
+// the same source (the copy that actually carries chapters wins).
+func (s *Store) VariantCountForCopy(sourceID, sourceSeriesID string) int {
+	var n int
+	s.db.QueryRow(`SELECT COUNT(*) FROM chapter_variants
+		WHERE source_id=? AND source_series_id=?`, sourceID, sourceSeriesID).Scan(&n)
+	return n
+}

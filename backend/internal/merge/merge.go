@@ -654,12 +654,89 @@ func (e *Engine) bridgeCanonical(ctx context.Context, canonicalID string, row *s
 	return br
 }
 
+// ---------- duplicate copies of one source ----------
+//
+// A canonical series can carry several copies from the same
+// source: true duplicate listings (same title), distinct
+// editions (Digital Colored / Official / (Volume) — title
+// differs), and occasional wrong merges. Cleanup is
+// non-destructive (Owner-approved scope 2026-12-19): nothing is
+// deleted or unmerged. Display collapses to one entry per
+// source, and sync fetches only the best of same-title copies.
+
+// copyRank orders copies of one source: exact canonical-title
+// match first, then the copy carrying the most chapter
+// variants, then most recently synced. Lower is better.
+func (e *Engine) copyRank(canonicalTitle string, cp *store.SourceSeriesRow) (int, int, int64) {
+	exact := 1
+	if textutil.NormalizeTitle(cp.Title) == textutil.NormalizeTitle(canonicalTitle) {
+		exact = 0
+	}
+	return exact, -e.store.VariantCountForCopy(cp.SourceID, cp.SourceSeriesID), -cp.LastSyncedAt
+}
+
+func (e *Engine) betterCopy(canonicalTitle string, a, b *store.SourceSeriesRow) bool {
+	ae, av, as := e.copyRank(canonicalTitle, a)
+	be, bv, bs := e.copyRank(canonicalTitle, b)
+	if ae != be {
+		return ae < be
+	}
+	if av != bv {
+		return av < bv
+	}
+	return as < bs
+}
+
+// BestCopyBySource picks the representative copy per source id
+// for display (one source entry per source in series detail).
+func (e *Engine) BestCopyBySource(canonicalID string, copies []*store.SourceSeriesRow) map[string]*store.SourceSeriesRow {
+	title := ""
+	if row, err := e.store.GetSeries(canonicalID); err == nil {
+		title = row.DisplayTitle
+	}
+	best := map[string]*store.SourceSeriesRow{}
+	for _, cp := range copies {
+		if cur, ok := best[cp.SourceID]; !ok || e.betterCopy(title, cp, cur) {
+			best[cp.SourceID] = cp
+		}
+	}
+	return best
+}
+
+// syncCopies filters copies down to those worth fetching:
+// same source + same normalized title = duplicate listing, only
+// the best copy syncs. Distinct-title editions keep syncing
+// (their chapters fill gaps); skipped copies keep their stored
+// variants and stay readable.
+func (e *Engine) syncCopies(canonicalID string, copies []*store.SourceSeriesRow) []*store.SourceSeriesRow {
+	title := ""
+	if row, err := e.store.GetSeries(canonicalID); err == nil {
+		title = row.DisplayTitle
+	}
+	best := map[string]*store.SourceSeriesRow{}
+	for _, cp := range copies {
+		key := cp.SourceID + "|" + textutil.NormalizeTitle(cp.Title)
+		if cur, ok := best[key]; !ok || e.betterCopy(title, cp, cur) {
+			best[key] = cp
+		}
+	}
+	out := make([]*store.SourceSeriesRow, 0, len(copies))
+	for _, cp := range copies {
+		key := cp.SourceID + "|" + textutil.NormalizeTitle(cp.Title)
+		if best[key] == cp {
+			out = append(out, cp)
+		}
+	}
+	return out
+}
+
 func (e *Engine) SyncSeriesDetail(ctx context.Context, canonicalID string, force bool) {
 	linked := e.discoverCounterparts(ctx, canonicalID, force)
 	copies, err := e.store.ListSourceSeriesForCanonical(canonicalID)
 	if err != nil {
 		return
 	}
+	copies = e.syncCopies(canonicalID, copies)
 	if !force && !linked && e.store.Fresh("series", canonicalID, seriesDetailTTL()) {
 		// A copy that has never synced successfully (e.g. one linked by
 		// counterpart discovery while the detail was still fresh, or one
@@ -778,6 +855,17 @@ func (e *Engine) PreferredCopy(canonicalID string, copies []*store.SourceSeriesR
 		if rank < bestRank {
 			bestRank = rank
 			best = cp
+		} else if rank == bestRank && best != nil && cp.SourceID == best.SourceID {
+			// Duplicate copies of one source: the representative
+			// copy (exact title, most variants) provides tags and
+			// description, not whichever row came first.
+			title := ""
+			if row, err := e.store.GetSeries(canonicalID); err == nil {
+				title = row.DisplayTitle
+			}
+			if e.betterCopy(title, cp, best) {
+				best = cp
+			}
 		}
 	}
 	return best

@@ -213,17 +213,45 @@ func (s *Server) svcLatest(ctx context.Context, page int) ([]updateOut, error) {
 		return nil, err
 	}
 	// Project Suki same-day uploads first on page 1 (Owner pick
-	// 2026-12-15: scanlator-direct freshness), fail-soft.
+	// 2026-12-15: scanlator-direct freshness), then Atsumaru
+	// recently-updated (2026-12-19), then WeebCentral. Fail-soft:
+	// a down source contributes nothing.
+	var atsuUps []source.Update
 	if page <= 1 {
 		if ps, ok := source.Get("projectsuki").(source.ListSource); ok {
 			if psUps, perr := ps.Latest(ctx, 1); perr == nil {
 				ups = append(psUps, ups...)
 			}
 		}
+		if at, ok := source.Get("atsumaru").(source.ListSource); ok {
+			if aUps, aerr := at.Latest(ctx, 1); aerr == nil {
+				atsuUps = aUps
+			}
+		}
 	}
-	out := make([]updateOut, 0, len(ups))
+	out := make([]updateOut, 0, len(ups)+len(atsuUps))
 	seenSeries := map[string]bool{}
+	// Atsu items emit after Suki, ahead of the first
+	// WeebCentral item, deduped by canonical series.
+	atsuOut := s.resolveAtsuLatest(ctx, atsuUps)
+	flushedAtsu := false
+	flushAtsu := func() {
+		if flushedAtsu {
+			return
+		}
+		flushedAtsu = true
+		for _, ao := range atsuOut {
+			if seenSeries[ao.SeriesID] {
+				continue
+			}
+			seenSeries[ao.SeriesID] = true
+			out = append(out, ao)
+		}
+	}
 	for _, u := range ups {
+		if u.Series.SourceID == "weebcentral" {
+			flushAtsu()
+		}
 		cid, err := s.engine.IngestSeries(ctx, u.Series)
 		title, cover := textutil.PrettyTitle(u.Series.Title), u.Series.CoverURL
 		if err == nil {
@@ -242,7 +270,69 @@ func (s *Server) svcLatest(ctx context.Context, page int) ([]updateOut, error) {
 			ChapterID: u.Chapter.SourceChapterID, Source: u.Series.SourceID,
 		})
 	}
+	flushAtsu()
 	return out, nil
+}
+
+// resolveAtsuLatest turns Atsumaru recently-updated items into
+// feed entries. The feed has no chapter info, so the chapter
+// link is the newest merged chapter already in the DB; series
+// with no synced chapters yet are kicked to background sync
+// (bounded) and skipped until a later load can link them.
+func (s *Server) resolveAtsuLatest(ctx context.Context, ups []source.Update) []updateOut {
+	out := []updateOut{}
+	var kick []string
+	for _, u := range ups {
+		cid, err := s.engine.IngestSeries(ctx, u.Series)
+		if err != nil {
+			continue
+		}
+		chapterID := s.store.NewestChapterID(cid)
+		if chapterID == "" {
+			kick = append(kick, cid)
+			continue
+		}
+		title, cover := textutil.PrettyTitle(u.Series.Title), u.Series.CoverURL
+		if row, err := s.store.GetSeries(cid); err == nil {
+			title, cover = textutil.PrettyTitle(row.DisplayTitle), row.CoverURL
+		}
+		out = append(out, updateOut{
+			SeriesID: cid, SeriesTitle: title, Cover: cover,
+			ChapterID: chapterID, Source: "atsumaru",
+		})
+	}
+	s.kickLatestSync(kick)
+	return out
+}
+
+// kickLatestSync background-syncs up to 5 series per call,
+// deduped against syncs already in flight, so Latest loads
+// gradually fill in Atsu series without hammering upstreams.
+func (s *Server) kickLatestSync(ids []string) {
+	s.latestSyncMu.Lock()
+	if s.latestSyncInFlight == nil {
+		s.latestSyncInFlight = map[string]bool{}
+	}
+	var todo []string
+	for _, id := range ids {
+		if len(todo) >= 5 {
+			break
+		}
+		if id == "" || s.latestSyncInFlight[id] {
+			continue
+		}
+		s.latestSyncInFlight[id] = true
+		todo = append(todo, id)
+	}
+	s.latestSyncMu.Unlock()
+	for _, id := range todo {
+		go func(id string) {
+			s.engine.SyncSeriesDetail(context.WithoutCancel(context.Background()), id, false)
+			s.latestSyncMu.Lock()
+			delete(s.latestSyncInFlight, id)
+			s.latestSyncMu.Unlock()
+		}(id)
+	}
 }
 
 // ---------- search ----------
@@ -483,8 +573,14 @@ func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailO
 			}
 		}
 	}
+	// One entry per source: duplicate copies of one source
+	// (duplicate listings, editions) collapse to the best copy.
+	bestBySource := s.engine.BestCopyBySource(canonicalID, copies)
 	var srcInfos []seriesSourceInfo
 	for _, cp := range copies {
+		if bestBySource[cp.SourceID] != cp {
+			continue
+		}
 		name := cp.SourceID
 		if s := source.Get(cp.SourceID); s != nil {
 			name = s.Name()

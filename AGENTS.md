@@ -299,3 +299,30 @@ freshness + scanlator credits. Owner A/B at gate.
   (unknown count), Atsu variant 19p reads, page via public /i/
   200 image/webp; Solo Leveling 201ch, Atsu ch200 = 49p main
   chapter after dedupe fix. Old container weebclone-1.0.27-old kept.
+- 2026-12-19 Owner approved top-3 improvements, then dropped adult
+  filter ("not necessary"): build (1) Atsu Latest merge, (2)
+  duplicate-copy cleanup only. Planner gate DeepSeek-V4-Flash via
+  Token Lab (503 once, retry ok): plan proposed new cache/audit
+  tables + is_preferred/is_active columns + auto-unmerge queue.
+  Muse corrections ("point B"): no new tables/columns (response
+  cache/sync_state exist), no destructive cleanup — prod audit: 57
+  (canonical,source) multi-copy groups, only 11 same-title true
+  duplicates, rest distinct editions (colored/official/Volume) or
+  possible wrong merges (JJK Modulo) which must not be auto-folded.
+  Cleanup = display dedupe (one source entry per source, best
+  copy), sync dedupe for same source+same normalized title copies
+  only, PreferredCopy tie-break exact-title/variant-count. Latest:
+  adapter ListSource (recentlyUpdated, 5-min cache), svcLatest
+  order Suki > Atsu > WeebCentral page 1, Atsu chapter link
+  resolved from merged DB newest chapter, unknown series kicked
+  to background sync (bounded) and skipped until synced, fail-soft.
+- 2026-12-19 shipped 1.0.29: Atsu Latest merged (Suki > Atsu >
+  WeebCentral page 1; chapter link from merged DB newest chapter;
+  unknown series background-sync bounded 5/call, skipped until
+  synced) + duplicate-copy cleanup (display one entry per source
+  best copy; sync only best same-title copy; PreferredCopy
+  tie-break). Review DeepSeek-V4-Flash via Token Lab: SHIP.
+  Verified live: Latest 51 items incl. 3 atsumaru with chapter
+  links (more fill as background sync lands), Solo Leveling
+  sources collapsed to WC/Atsu/Suki best copies. Old container
+  weebclone-1.0.28-old kept. Adult filter dropped by Owner.
