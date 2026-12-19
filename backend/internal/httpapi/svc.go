@@ -102,6 +102,9 @@ type seriesDetailOut struct {
 	ChapterOffset  int    `json:"chapter_offset"`
 	ChapterLimit   int    `json:"chapter_limit"`
 	FirstChapterID string `json:"first_chapter_id,omitempty"`
+	// Refreshing: a background sync is running; the client
+	// silently refetches once to pick up fresh chapters.
+	Refreshing bool `json:"refreshing,omitempty"`
 }
 
 // chapterPageOut is the /api/series/{id}/chapters response
@@ -643,7 +646,19 @@ func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailO
 	if canonicalID == "" {
 		return nil, weebcentral.ErrNotFound
 	}
-	s.engine.SyncSeriesDetail(ctx, canonicalID, false)
+	// Stale-while-revalidate: with chapters already in the DB,
+	// serve them now and sync in the background — blocking on
+	// the slowest source made detail opens take ~2s whenever a
+	// copy was stale or newly linked. A true first open (no
+	// chapters yet) still syncs inline so the page is not empty.
+	refreshing := false
+	if existing, _ := s.store.GetChapters(canonicalID); len(existing) > 0 {
+		if s.engine.SyncNeeded(canonicalID) {
+			refreshing = s.kickDetailSync(canonicalID)
+		}
+	} else {
+		s.engine.SyncSeriesDetail(ctx, canonicalID, false)
+	}
 
 	row, err := s.store.GetSeries(canonicalID)
 	if err != nil {
@@ -779,7 +794,35 @@ func (s *Server) svcSeriesDetail(ctx context.Context, id string) (*seriesDetailO
 	if out.Sources == nil {
 		out.Sources = []seriesSourceInfo{}
 	}
+	out.Refreshing = refreshing
 	return out, nil
+}
+
+// kickDetailSync starts one background SyncSeriesDetail per
+// canonical; reports whether a sync is running (started now or
+// already in flight) so the client knows to refetch.
+func (s *Server) kickDetailSync(canonicalID string) bool {
+	s.detailSyncMu.Lock()
+	if s.detailSyncInFlight == nil {
+		s.detailSyncInFlight = map[string]bool{}
+	}
+	if s.detailSyncInFlight[canonicalID] {
+		s.detailSyncMu.Unlock()
+		return true
+	}
+	s.detailSyncInFlight[canonicalID] = true
+	s.detailSyncMu.Unlock()
+	go func() {
+		defer func() {
+			s.detailSyncMu.Lock()
+			delete(s.detailSyncInFlight, canonicalID)
+			s.detailSyncMu.Unlock()
+		}()
+		ctx, cancel := context.WithTimeout(context.Background(), 60*time.Second)
+		defer cancel()
+		s.engine.SyncSeriesDetail(ctx, canonicalID, false)
+	}()
+	return true
 }
 
 // svcSeriesDetailPaged returns the series detail with the

@@ -365,3 +365,14 @@ freshness + scanlator credits. Owner A/B at gate.
   Planner+review DeepSeek-V4-Flash Token Lab SHIP. httpapi suite
   flaky under parallel load (also fails on HEAD), passes alone.
   Old container weebclone-1.0.31-old kept.
+- 2026-12-19 Owner: detail open feels slow. Verified inline
+  SyncSeriesDetail on stale/pending (median 34ms, p90 1.86s).
+  Planner DeepSeek-V4-Flash Token Lab; Muse correction: SWR only
+  kicks background sync when engine.SyncNeeded, refreshing flag
+  drives one silent frontend refetch; no-chapters first open
+  stays inline.
+- 2026-12-19 shipped 1.0.33 detail SWR: chapters in DB serve
+  immediately (34ms/14ms verified on previously 1.9-2.6s series),
+  background sync + refreshing flag + one silent frontend
+  refetch; first open inline unchanged. Review DeepSeek-V4-Flash
+  Token Lab SHIP. Old container weebclone-1.0.32-old kept.

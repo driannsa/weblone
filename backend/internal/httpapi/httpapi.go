@@ -71,6 +71,11 @@ type Server struct {
 	// by the Atsumaru Latest merge. Lazily initialized.
 	latestSyncMu       sync.Mutex
 	latestSyncInFlight map[string]bool
+
+	// detailSyncInFlight dedupes background detail syncs kicked
+	// by stale-while-revalidate detail opens. Lazily initialized.
+	detailSyncMu       sync.Mutex
+	detailSyncInFlight map[string]bool
 }
 
 func New(st *store.Store, engine *merge.Engine, wc *weebcentral.Source, img http.HandlerFunc, malClient *mal.Client) *Server {

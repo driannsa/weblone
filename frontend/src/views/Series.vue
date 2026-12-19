@@ -376,6 +376,21 @@ async function load() {
   loadDebug()
   try {
     s.value = await seriesDetail(props.id, pageParams(1))
+    // Stale-while-revalidate: server is syncing in the
+    // background; silently refetch once to swap in fresh
+    // chapters without a loading state.
+    if (s.value.refreshing) {
+      const forId = props.id
+      setTimeout(async () => {
+        if (props.id !== forId) return
+        try {
+          const fresh = await seriesDetail(forId, pageParams(chapPage.value))
+          if (props.id === forId && fresh) s.value = fresh
+        } catch {
+          /* keep the stale rendering */
+        }
+      }, 3500)
+    }
     simLoading.value = true
     try {
       similarList.value = await similar(s.value)
