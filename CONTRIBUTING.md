@@ -48,4 +48,3 @@ Solo project, but the house rules are written down so any agent
 - `frontend/` — Vue 3 + Vite SPA, built with bun.
 - `extension/` — Mihon extension; Gradle properties are the
   version authority (see `extension/README.md`).
-- `docs/` — operations, runbook, secrets, scaling, legal.

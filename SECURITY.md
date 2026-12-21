@@ -18,8 +18,8 @@ user data (in practice: MyAnimeList tokens or session cookies).
   reach its own account's tokens and library. A way to reach
   another account's data is the most serious class of bug here
   and is covered by a dedicated isolation test.
-- Secrets are documented in `docs/SECRETS.md`. None are ever
-  committed; `.env.example` carries empty values only.
+- No secrets are ever committed; `.env.example` carries empty
+  values only.
 
 ## Supported versions
 

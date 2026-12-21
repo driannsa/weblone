@@ -1,6 +1,6 @@
-# Railway deployment (§4.5). The service builds from the
-# Dockerfile; the volume must be mounted at /data with
-# WEEB_DB_PATH=/data/weeb.db (see docs/SECRETS.md for env).
+# Railway deployment. The service builds from the Dockerfile;
+# the volume must be mounted at /data with
+# WEEB_DB_PATH=/data/weeb.db (see .env.example for env).
 [build]
 dockerfilePath = "Dockerfile"
 

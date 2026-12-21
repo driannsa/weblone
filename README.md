@@ -25,8 +25,6 @@ never silently picks a winner:
 - uncertain series matches go to a human confirm queue
   (`/matches`), never an automatic merge.
 
-Design: `docs/MERGE-SOURCE-DESIGN.md`.
-
 **Advanced mode:** source attribution (which source each chapter
 came from, per-series policies, the merge debug surface) is
 hidden by default — the merge is meant to be invisible. Turn it
@@ -80,19 +78,15 @@ Configuration is by environment variable; see `.env.example` for
 the full table. `go run . --check-config` validates the
 environment and exits; `--version` prints the build version.
 
-Subcommands: `--backup-now` (snapshot the DB, §4.2 of the plan),
+Subcommands: `--backup-now` (snapshot the DB),
 `--migrate-only`, `--migrate-dry-run`.
 
 ## Deploy (Railway)
 
 Add a volume mounted at `/data`, set `WEEB_DB_PATH=/data/weeb.db`
-and the secrets from `docs/SECRETS.md`. The catalog DB is a
-rebuildable cache, except per-series policies, chapter choices,
-match candidates and users' MAL tokens, which are precious:
-back them up
-(`docs/OPERATIONS.md`).
+and the environment variables from `.env.example`. The catalog DB
+is a rebuildable cache, except per-series policies, chapter
+choices, match candidates and users' MAL tokens, which are
+precious: back them up.
 
-Operations: `docs/OPERATIONS.md` · Runbook: `docs/RUNBOOK.md` ·
-Secrets: `docs/SECRETS.md` · Scaling limits: `docs/SCALING.md` ·
-Legal posture: `docs/LEGAL.md` · Contributing: `CONTRIBUTING.md` ·
-Security policy: `SECURITY.md`.
+Contributing: `CONTRIBUTING.md` · Security policy: `SECURITY.md`.

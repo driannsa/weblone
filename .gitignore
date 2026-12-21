@@ -28,3 +28,12 @@ Thumbs.db
 *.swp
 .idea/
 .vscode/
+
+# Internal working docs — plans, briefs, recon, ops notes.
+# Local only; the public repo carries code + README/CHANGELOG/
+# CONTRIBUTING/SECURITY only.
+AGENTS.md
+*-PLAN.md
+*-STUDY.md
+docs/
+Dockerfile.package
