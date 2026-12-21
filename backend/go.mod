@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/disintegration/imaging v1.6.2
-	github.com/goccy/go-json v0.10.5
+	github.com/goccy/go-json v0.12.0
 	golang.org/x/image v0.49.0
 	golang.org/x/sync v0.25.0
 	golang.org/x/text v0.45.0
